@@ -1,4 +1,37 @@
-2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tx,0);gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT);return{texture:tx,fbo,width:w,height:h,attach(id){gl.activeTexture(gl.TEXTURE0+id);gl.bindTexture(gl.TEXTURE_2D,tx);return id;}};}
+;linear=gl.getExtension('OES_texture_half_float_linear');}
+  if(!linear)return function(){};
+  const texType=isGL2?gl.HALF_FLOAT:halfFloat.HALF_FLOAT_OES;
+  function supported(i,f,t){const tx=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tx);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,i,4,4,0,f,t,null);const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tx,0);return gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;}
+  function fmt(i,f,t){if(!supported(i,f,t)){if(i===gl.R16F)return fmt(gl.RG16F,gl.RG,t);if(i===gl.RG16F)return fmt(gl.RGBA16F,gl.RGBA,t);return null;}return{internalFormat:i,format:f};}
+  let fRGBA,fRG,fR;
+  if(isGL2){fRGBA=fmt(gl.RGBA16F,gl.RGBA,texType);fRG=fmt(gl.RG16F,gl.RG,texType);fR=fmt(gl.R16F,gl.RED,texType);}
+  else{fRGBA=fRG=fR=fmt(gl.RGBA,gl.RGBA,texType);}
+  if(!fRGBA||!fRG||!fR)return function(){};
+  if(/Mobi|Android/i.test(navigator.userAgent))config.SHADING=false;
+  gl.clearColor(0,0,0,1);
+
+  class Prog{constructor(vs,fs){this.u={};this.p=gl.createProgram();gl.attachShader(this.p,vs);gl.attachShader(this.p,fs);gl.linkProgram(this.p);if(!gl.getProgramParameter(this.p,gl.LINK_STATUS))throw gl.getProgramInfoLog(this.p);const n=gl.getProgramParameter(this.p,gl.ACTIVE_UNIFORMS);for(let i=0;i<n;i++){const nm=gl.getActiveUniform(this.p,i).name;this.u[nm]=gl.getUniformLocation(this.p,nm);}}bind(){gl.useProgram(this.p);}}
+  function sh(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(s);return s;}
+  const F=gl.FRAGMENT_SHADER;
+  const vs=sh(gl.VERTEX_SHADER,`precision highp float;attribute vec2 aPosition;varying vec2 vUv;varying vec2 vL;varying vec2 vR;varying vec2 vT;varying vec2 vB;uniform vec2 texelSize;void main(){vUv=aPosition*0.5+0.5;vL=vUv-vec2(texelSize.x,0.0);vR=vUv+vec2(texelSize.x,0.0);vT=vUv+vec2(0.0,texelSize.y);vB=vUv-vec2(0.0,texelSize.y);gl_Position=vec4(aPosition,0.0,1.0);}`);
+  const clearS=sh(F,`precision mediump float;precision mediump sampler2D;varying highp vec2 vUv;uniform sampler2D uTexture;uniform float value;void main(){gl_FragColor=value*texture2D(uTexture,vUv);}`);
+  const colorS=sh(F,`precision mediump float;uniform vec4 color;void main(){gl_FragColor=color;}`);
+  const displayS=sh(F,`precision highp float;precision highp sampler2D;varying vec2 vUv;uniform sampler2D uTexture;void main(){vec3 C=texture2D(uTexture,vUv).rgb;float a=max(C.r,max(C.g,C.b));gl_FragColor=vec4(C,a);}`);
+  const shadeS=sh(F,`precision highp float;precision highp sampler2D;varying vec2 vUv;varying vec2 vL;varying vec2 vR;varying vec2 vT;varying vec2 vB;uniform sampler2D uTexture;uniform vec2 texelSize;void main(){vec3 L=texture2D(uTexture,vL).rgb;vec3 R=texture2D(uTexture,vR).rgb;vec3 T=texture2D(uTexture,vT).rgb;vec3 B=texture2D(uTexture,vB).rgb;vec3 C=texture2D(uTexture,vUv).rgb;float dx=length(R)-length(L);float dy=length(T)-length(B);vec3 n=normalize(vec3(dx,dy,length(texelSize)));vec3 l=vec3(0.0,0.0,1.0);float diffuse=clamp(dot(n,l)+0.7,0.7,1.0);C.rgb*=diffuse;float a=max(C.r,max(C.g,C.b));gl_FragColor=vec4(C,a);}`);
+  const splatS=sh(F,`precision highp float;precision highp sampler2D;varying vec2 vUv;uniform sampler2D uTarget;uniform float aspectRatio;uniform vec3 color;uniform vec2 point;uniform float radius;void main(){vec2 p=vUv-point.xy;p.x*=aspectRatio;vec3 splat=exp(-dot(p,p)/radius)*color;vec3 base=texture2D(uTarget,vUv).xyz;gl_FragColor=vec4(base+splat,1.0);}`);
+  const advS=sh(F,`precision highp float;precision highp sampler2D;varying vec2 vUv;uniform sampler2D uVelocity;uniform sampler2D uSource;uniform vec2 texelSize;uniform float dt;uniform float dissipation;void main(){vec2 coord=vUv-dt*texture2D(uVelocity,vUv).xy*texelSize;gl_FragColor=dissipation*texture2D(uSource,coord);gl_FragColor.a=1.0;}`);
+  const divS=sh(F,`precision mediump float;precision mediump sampler2D;varying highp vec2 vUv;varying highp vec2 vL;varying highp vec2 vR;varying highp vec2 vT;varying highp vec2 vB;uniform sampler2D uVelocity;void main(){float L=texture2D(uVelocity,vL).x;float R=texture2D(uVelocity,vR).x;float T=texture2D(uVelocity,vT).y;float B=texture2D(uVelocity,vB).y;vec2 C=texture2D(uVelocity,vUv).xy;if(vL.x<0.0){L=-C.x;}if(vR.x>1.0){R=-C.x;}if(vT.y>1.0){T=-C.y;}if(vB.y<0.0){B=-C.y;}float div=0.5*(R-L+T-B);gl_FragColor=vec4(div,0.0,0.0,1.0);}`);
+  const curlS=sh(F,`precision mediump float;precision mediump sampler2D;varying highp vec2 vUv;varying highp vec2 vL;varying highp vec2 vR;varying highp vec2 vT;varying highp vec2 vB;uniform sampler2D uVelocity;void main(){float L=texture2D(uVelocity,vL).y;float R=texture2D(uVelocity,vR).y;float T=texture2D(uVelocity,vT).x;float B=texture2D(uVelocity,vB).x;float vorticity=R-L-T+B;gl_FragColor=vec4(0.5*vorticity,0.0,0.0,1.0);}`);
+  const vortS=sh(F,`precision highp float;precision highp sampler2D;varying vec2 vUv;varying vec2 vL;varying vec2 vR;varying vec2 vT;varying vec2 vB;uniform sampler2D uVelocity;uniform sampler2D uCurl;uniform float curl;uniform float dt;void main(){float L=texture2D(uCurl,vL).x;float R=texture2D(uCurl,vR).x;float T=texture2D(uCurl,vT).x;float B=texture2D(uCurl,vB).x;float C=texture2D(uCurl,vUv).x;vec2 force=0.5*vec2(abs(T)-abs(B),abs(R)-abs(L));force/=length(force)+0.0001;force*=curl*C;force.y*=-1.0;vec2 vel=texture2D(uVelocity,vUv).xy;gl_FragColor=vec4(vel+force*dt,0.0,1.0);}`);
+  const presS=sh(F,`precision mediump float;precision mediump sampler2D;varying highp vec2 vUv;varying highp vec2 vL;varying highp vec2 vR;varying highp vec2 vT;varying highp vec2 vB;uniform sampler2D uPressure;uniform sampler2D uDivergence;void main(){float L=texture2D(uPressure,vL).x;float R=texture2D(uPressure,vR).x;float T=texture2D(uPressure,vT).x;float B=texture2D(uPressure,vB).x;float divergence=texture2D(uDivergence,vUv).x;float pressure=(L+R+B+T-divergence)*0.25;gl_FragColor=vec4(pressure,0.0,0.0,1.0);}`);
+  const gradS=sh(F,`precision mediump float;precision mediump sampler2D;varying highp vec2 vUv;varying highp vec2 vL;varying highp vec2 vR;varying highp vec2 vT;varying highp vec2 vB;uniform sampler2D uPressure;uniform sampler2D uVelocity;void main(){float L=texture2D(uPressure,vL).x;float R=texture2D(uPressure,vR).x;float T=texture2D(uPressure,vT).x;float B=texture2D(uPressure,vB).x;vec2 velocity=texture2D(uVelocity,vUv).xy;velocity.xy-=vec2(R-L,T-B);gl_FragColor=vec4(velocity,0.0,1.0);}`);
+
+  const blit=(()=>{gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,-1,1,1,1,1,-1]),gl.STATIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array([0,1,2,0,2,3]),gl.STATIC_DRAW);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.enableVertexAttribArray(0);return d=>{gl.bindFramebuffer(gl.FRAMEBUFFER,d);gl.drawElements(gl.TRIANGLES,6,gl.UNSIGNED_SHORT,0);};})();
+  let simW,simH,dyeW,dyeH,density,velocity,divergence,curl,pressure;
+  const clearP=new Prog(vs,clearS),colorP=new Prog(vs,colorS),displayP=new Prog(vs,displayS),shadeP=new Prog(vs,shadeS),splatP=new Prog(vs,splatS),advP=new Prog(vs,advS),divP=new Prog(vs,divS),curlP=new Prog(vs,curlS),vortP=new Prog(vs,vortS),presP=new Prog(vs,presS),gradP=new Prog(vs,gradS);
+
+  function getRes(r){let a=gl.drawingBufferWidth/gl.drawingBufferHeight;if(a<1)a=1/a;const max=Math.round(r*a),min=Math.round(r);return gl.drawingBufferWidth>gl.drawingBufferHeight?{width:max,height:min}:{width:min,height:max};}
+  function createFBO(w,h,i,f,t,p){gl.activeTexture(gl.TEXTURE0);const tx=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tx);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,p);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,p);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,i,w,h,0,f,t,null);const fbo=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tx,0);gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT);return{texture:tx,fbo,width:w,height:h,attach(id){gl.activeTexture(gl.TEXTURE0+id);gl.bindTexture(gl.TEXTURE_2D,tx);return id;}};}
   function createDouble(w,h,i,f,t,p){let a=createFBO(w,h,i,f,t,p),b=createFBO(w,h,i,f,t,p);return{get read(){return a;},set read(v){a=v;},get write(){return b;},set write(v){b=v;},swap(){const x=a;a=b;b=x;}};}
   function resizeFBO(tg,w,h,i,f,t,p){const n=createFBO(w,h,i,f,t,p);clearP.bind();gl.uniform1i(clearP.u.uTexture,tg.attach(0));gl.uniform1f(clearP.u.value,1);blit(n.fbo);return n;}
   function resizeDouble(tg,w,h,i,f,t,p){tg.read=resizeFBO(tg.read,w,h,i,f,t,p);tg.write=createFBO(w,h,i,f,t,p);return tg;}
@@ -518,145 +551,42 @@
     const now=new Date(),mk=monthKey(now);
     const monthPnl=t.filter(x=>(x.date||'').slice(0,7)===mk).reduce((a,x)=>a+P(x),0);
     const goal=+(S.goal)||2000;const pct=Math.max(0,Math.min(1,monthPnl/goal));
-    // activity grid: last 18 weeks
     const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
-    const start=new Date(today);start.setDate(start.getDate()-((today.getDay()+6)%7)-17*7);
+    // trading-day pace for the month
+    const dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
+    let elapsed=0,left=0;for(let d=1;d<=dim;d++){const w=new Date(now.getFullYear(),now.getMonth(),d).getDay();if(w===0||w===6)continue;if(d<=now.getDate())elapsed++;else left++;}
+    const need=left>0?Math.max(0,goal-monthPnl)/left:0;
+    const proj=elapsed?monthPnl/elapsed*(elapsed+left):0;
+    const hit=monthPnl>=goal;
+    const status=hit?['Goal reached','good']:(proj>=goal?['On pace','good']:['Behind pace','warn']);
+    const R=62,C=2*Math.PI*R;
+    const ringSvg=`<svg viewBox="0 0 160 160" class="gr-svg"><defs><linearGradient id="grg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="#7aa2ff"/></linearGradient></defs><circle cx="80" cy="80" r="${R}" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="12"/><circle cx="80" cy="80" r="${R}" fill="none" stroke="url(#grg)" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(C*pct).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 80 80)" class="gr-arc"/></svg>`;
+    // activity calendar: last 5 weeks, Mon-Fri, each cell shows date + P&L
+    const NW=5;
+    const start=new Date(today);start.setHours(0,0,0,0);start.setDate(start.getDate()-((today.getDay()+6)%7)-(NW-1)*7);
     const mx=Math.max(1,...Object.values(m.byDay).map(Math.abs));
+    const short=v=>{const a=Math.abs(v);const t=a>=1000?(a/1000).toFixed(a>=10000?0:1)+'k':Math.round(a);return (v<0?'-':'+')+'$'+t;};
     let cells='';
-    for(let w=0;w<18;w++){let col='';for(let d=0;d<7;d++){const dt=new Date(start);dt.setDate(start.getDate()+w*7+d);const ds=dt.toISOString().slice(0,10);const v=m.byDay[ds];const future=dt>today;
-      let bg='rgba(255,255,255,.05)';if(v!==undefined){const a=.25+Math.min(1,Math.abs(v)/mx)*.7;bg=v>=0?`rgba(52,209,122,${a})`:`rgba(240,96,93,${a})`;}
-      col+=`<i title="${ds}${v!==undefined?'  '+money(v):''}" style="background:${bg};${future?'opacity:.25':''}"></i>`;}cells+=`<div>${col}</div>`;}
-    const tradedDays=Object.keys(m.byDay).length;
+    for(let w=0;w<NW;w++){for(let d=0;d<5;d++){const dt=new Date(start);dt.setDate(start.getDate()+w*7+d);const ds=dt.toLocaleDateString('en-CA');const v=m.byDay[ds];const future=dt>today;const isT=ds===today.toLocaleDateString('en-CA');
+      let bg='rgba(255,255,255,.04)',c='var(--t3)';if(v!==undefined){const al=.14+Math.min(1,Math.abs(v)/mx)*.4;bg=v>=0?`rgba(52,209,122,${al})`:`rgba(240,96,93,${al})`;c=v>=0?'#6ee7a0':'#ff8a87';}
+      cells+=`<div class="ac-c${isT?' today':''}${future?' fut':''}" title="${ds}${v!==undefined?'  '+money(v):'  no trades'}" style="background:${bg}"><span class="ac-d">${dt.getDate()}</span><b style="color:${c}">${v!==undefined?short(v):''}</b></div>`;}}
+    const dvals=Object.values(m.byDay);
+    const gd=dvals.filter(v=>v>0).length,rd2=dvals.filter(v=>v<0).length;
+    const dwr=dvals.length?Math.round(gd/dvals.length*100):0;
+    const bestD=dvals.length?Math.max(...dvals):0;
+    const tradedDays=dvals.length;
     const setRows=group(t,x=>x.setups||[]).sort((a,b)=>b.pnl-a.pnl).slice(0,4);
     const ins=insights(t,m);
     ex.innerHTML=`<div class="ed-dash">
-      <div class="dcard ed-w"><div class="an-card-label">Monthly goal</div>
-        <div class="ed-goal"><div class="ed-ring big" style="background:conic-gradient(var(--accent) ${Math.round(pct*360)}deg,rgba(255,255,255,.08) 0)"><span>${Math.round(pct*100)}%</span></div>
-        <div><div class="ed-kv ${cls(monthPnl)}">${money(monthPnl)}</div><div class="ed-ks">of $${goal.toLocaleString('en-US')} target</div><button class="btn btn-sec ed-small" onclick="editGoal()">Set goal</button></div></div></div>
-      <div class="dcard ed-w ed-wide"><div class="an-card-label">Activity · last 18 weeks <span class="ed-dim">${tradedDays} trading days</span></div><div class="ed-heat">${cells}</div></div>
+      <div class="dcard ed-w ed-goalc"><div class="ed-ch"><div class="an-card-label">Monthly goal</div><button class="gr-edit" onclick="editGoal()">Edit</button></div>
+        <div class="gr-ring">${ringSvg}<div class="gr-in"><b class="${cls(monthPnl)}">${money(monthPnl)}</b><small>of $${goal.toLocaleString('en-US')}</small></div></div>
+        <div class="gr-chip ${status[1]}">${status[0]}</div>
+        <div class="gr-stats"><div><b>${hit?'$0':money(Math.max(0,goal-monthPnl))}</b><small>left to go</small></div><div><b>${hit?'—':money(need)}</b><small>per day needed</small></div><div><b>${left}</b><small>trading days left</small></div></div></div>
+      <div class="dcard ed-w ed-wide ed-actc"><div class="ed-ch"><div class="an-card-label">Activity</div><span class="ed-dim" style="margin:0">Daily P&L · last 5 weeks</span></div>
+        <div class="ac-head"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span></div><div class="ac-grid">${cells}</div>
+        <div class="ah-legend"><span>Each box is one day: green = profit, red = loss, blank = no trades</span></div>
+        <div class="ah-stats"><div><b class="pos">${gd}</b><small>green days</small></div><div><b class="neg">${rd2}</b><small>red days</small></div><div><b>${dwr}%</b><small>winning days</small></div><div><b class="pos">${money(bestD)}</b><small>best day</small></div></div></div>
       <div class="dcard ed-w"><div class="an-card-label">Top setups</div>${bars(setRows)}</div>
       <div class="dcard ed-w ed-wide"><div class="an-card-label">Insights</div><div class="ed-ins-list">${insHTML(ins,4)}</div></div>
     </div>`;
-  }
-  window.editGoal=function(){const v=prompt('Monthly profit goal ($)',(S.goal||2000));if(v===null)return;const n=parseFloat(v);if(isFinite(n)&&n>0){S.goal=n;try{save()}catch(e){}dashExtra();}};
-  const rd=window.renderDash;
-  if(typeof rd==='function')window.renderDash=function(){const r=rd.apply(this,arguments);try{dashExtra()}catch(e){console.warn('dx',e)}return r;};
-  try{dashExtra()}catch(e){}
-  try{if($('view-analytics')&&$('view-analytics').classList.contains('active'))renderEdge();}catch(e){}
-  setTimeout(()=>{try{dashExtra()}catch(e){}try{if($('view-analytics').classList.contains('active'))renderEdge();}catch(e){}},900);
-})();
-
-/* v6: richer Prop Hub */
-(function(){
-  const $=id=>document.getElementById(id);
-  const money=v=>(v<0?'-$':'$')+Math.abs(Math.round(v)).toLocaleString('en-US');
-  const sgn=v=>(v>0?'+':'')+money(v);
-  const cls=v=>v>0?'pos':v<0?'neg':'';
-  let ch1=null,ch2=null;
-  const DEF_RULES=['Max 2 losing trades, then stop','Risk the same size on every trade','No trading through red-folder news','Stop at the daily loss limit, no exceptions','Journal every trade before the next one'];
-
-  function acct(a){
-    const tr=S.trades.filter(t=>t.resultDollar!=null&&(!a.start||t.date>=a.start)).sort((x,y)=>(x.date+(x.time||'')).localeCompare(y.date+(y.time||'')));
-    let eq=0,peak=0;const series=[],floor=[],byDay={};
-    tr.forEach(t=>{eq+=t.resultDollar;peak=Math.max(peak,eq);series.push(eq);floor.push(a.type==='static'?-a.maxDD:peak-a.maxDD);byDay[t.date]=(byDay[t.date]||0)+t.resultDollar;});
-    const days=Object.keys(byDay).sort();
-    const vals=days.map(d=>byDay[d]);
-    const ddNow=a.type==='static'?Math.max(0,-eq):Math.max(0,peak-eq);
-    return{tr,eq,peak,series,floor,byDay,days,vals,ddNow,best:vals.length?Math.max(...vals):0,avg:vals.length?eq/vals.length:0,labels:tr.map(t=>t.date)};
-  }
-  function addBiz(d,n){const x=new Date(d);while(n>0){x.setDate(x.getDate()+1);const w=x.getDay();if(w!==0&&w!==6)n--;}return x;}
-
-  function render(){
-    const wrap=document.querySelector('#view-prop .trades-wrap');if(!wrap)return;
-    let ex=$('prop-extra');if(!ex){ex=document.createElement('div');ex.id='prop-extra';wrap.appendChild(ex);}
-    if(ch1){try{ch1.destroy()}catch(e){}ch1=null;}if(ch2){try{ch2.destroy()}catch(e){}ch2=null;}
-    const list=S.prop||[];if(!list.length){ex.innerHTML='';return;}
-    const A=list.map(a=>({a,m:acct(a)}));
-    const main=A[0];const a=main.a,m=main.m;
-    const totalSize=list.reduce((s,x)=>s+(x.size||0),0),totalPnl=A.reduce((s,x)=>s+x.m.eq,0);
-    const toTarget=a.target?Math.max(0,a.target-m.eq):0;
-    const daysLeft=a.target&&m.avg>0?Math.ceil(toTarget/m.avg):null;
-    const eta=daysLeft!==null?addBiz(new Date(),daysLeft):null;
-    const need=a.target&&m.days.length?(toTarget/Math.max(1,10)):0;
-    const consT=+(S.propCons)||40;
-    const consPct=m.eq>0?m.best/m.eq*100:0;
-    const consOk=consPct<=consT;
-    const rules=(S.propRules=S.propRules||DEF_RULES.map(t=>({t,d:false})));
-    const kp=(l,v,s,c)=>`<div class="an-card ed-kpi pk"><div class="ed-kl">${l}</div><div class="ed-kv ${c||''}">${v}</div><div class="ed-ks">${s}</div></div>`;
-    ex.innerHTML=`
-    <div class="ed-kpis pk-kpis">
-      ${kp('Accounts',list.length,money(totalSize)+' total size')}
-      ${kp('Combined P&L',sgn(totalPnl),'across all accounts',cls(totalPnl))}
-      ${kp('Distance to target',a.target?money(toTarget):'—',a.target?Math.round(Math.min(100,m.eq/a.target*100))+'% complete':'no target set')}
-      ${kp('Drawdown room',a.maxDD?money(Math.max(0,a.maxDD-m.ddNow)):'—',a.maxDD?money(m.ddNow)+' used':'no limit set',a.maxDD&&m.ddNow/a.maxDD>.6?'neg':'pos')}
-    </div>
-    <div class="ed-row2">
-      <div class="an-card"><div class="ed-ch"><div class="an-card-label">${a.firm} · equity vs rules</div><div class="ed-legend"><i style="background:var(--accent)"></i>Equity<i class="g"></i>Target<i class="r"></i>Drawdown floor</div></div><div class="ed-eq"><canvas id="pk-eq"></canvas></div></div>
-      <div class="an-card"><div class="an-card-label">Projection</div>
-        <div class="pk-proj">${daysLeft!==null?`<div class="ed-kv">${daysLeft}<small> trading days</small></div><div class="ed-ks">to reach ${money(a.target)} at your average of ${sgn(m.avg)} per day</div><div class="pk-eta">Estimated ${eta.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</div>`:`<div class="ed-ks">Set a profit target and keep trading green days to see a projection.</div>`}</div>
-        <div class="ed-label2" style="margin-top:22px">Consistency <span class="ed-dim">best day ÷ total profit</span></div>
-        <div class="ed-bar-top"><span>${m.eq>0?consPct.toFixed(0)+'%':'—'}</span><b class="${consOk?'pos':'neg'}">${m.eq>0?(consOk?'Within '+consT+'% limit':'Over '+consT+'% limit'):''}</b></div>
-        <div class="ed-track"><i class="${consOk?'g':'r'}" style="width:${Math.min(100,consPct/Math.max(consT,1)*100*.5)}%"></i></div>
-        <button class="btn btn-sec ed-small" onclick="propCons()">Edit limit (${consT}%)</button>
-        <div class="ed-ks" style="margin-top:8px">Many firms cap how much one day can contribute to your profit. Check your own firm's rule and set the limit here.</div>
-      </div>
-    </div>
-    <div class="ed-row2 pk-row2">
-      <div class="an-card"><div class="ed-ch"><div class="an-card-label">Daily P&L${a.daily?' vs daily loss limit':''}</div></div><div class="ed-eq" style="height:210px"><canvas id="pk-day"></canvas></div></div>
-      <div class="an-card"><div class="ed-ch"><div class="an-card-label">My rules</div><button class="btn btn-sec ed-small" style="margin:0" onclick="propRuleAdd()">+ Add</button></div>
-        <div class="pk-rules">${rules.map((r,i)=>`<label class="pk-rule ${r.d?'done':''}"><input type="checkbox" ${r.d?'checked':''} onchange="propRuleToggle(${i})"><span class="pk-box"></span><em>${r.t.replace(/</g,'&lt;')}</em><button onclick="event.preventDefault();propRuleDel(${i})" title="Remove">×</button></label>`).join('')}</div>
-        <button class="btn btn-sec ed-small" onclick="propRuleReset()">Reset for today</button>
-      </div>
-    </div>`;
-    if(window.Chart){
-      const e=$('pk-eq');if(e&&m.series.length){
-        const ctx=e.getContext('2d'),g=ctx.createLinearGradient(0,0,0,260);g.addColorStop(0,'rgba(139,124,246,.4)');g.addColorStop(1,'rgba(139,124,246,0)');
-        const ac=getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()||'#8b7cf6';
-        const ds=[{data:m.series,borderColor:ac,backgroundColor:g,fill:true,tension:.3,pointRadius:0,borderWidth:2}];
-        if(a.target)ds.push({data:m.series.map(()=>a.target),borderColor:'rgba(52,209,122,.8)',borderDash:[6,5],pointRadius:0,borderWidth:1.3,fill:false});
-        if(a.maxDD)ds.push({data:m.floor,borderColor:'rgba(240,96,93,.85)',borderDash:[6,5],pointRadius:0,borderWidth:1.3,fill:false,stepped:a.type==='static'?false:'before'});
-        ch1=new Chart(e,{type:'line',data:{labels:m.labels,datasets:ds},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false}},scales:{x:{grid:{display:false},ticks:{color:'#7d8594',maxTicksLimit:6,font:{size:10}},border:{display:false}},y:{grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#7d8594',font:{size:10},callback:v=>'$'+v},border:{display:false}}}}});
-      }
-      const d=$('pk-day');if(d&&m.vals.length){
-        const days=m.days.slice(-20),vals=m.vals.slice(-20);
-        const ds=[{type:'bar',data:vals,backgroundColor:vals.map(v=>v>=0?'rgba(52,209,122,.65)':'rgba(240,96,93,.65)'),borderRadius:5}];
-        if(a.daily)ds.push({type:'line',data:vals.map(()=>-a.daily),borderColor:'rgba(240,96,93,.8)',borderDash:[6,5],pointRadius:0,borderWidth:1.3});
-        ch2=new Chart(d,{data:{labels:days.map(x=>x.slice(5)),datasets:ds},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{display:false},ticks:{color:'#7d8594',font:{size:10}},border:{display:false}},y:{grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#7d8594',font:{size:10},callback:v=>'$'+v},border:{display:false}}}}});
-      }
-    }
-  }
-  window.propCons=function(){const v=prompt('Max share of total profit one day may account for (%)',S.propCons||40);if(v===null)return;const n=parseFloat(v);if(isFinite(n)&&n>0&&n<=100){S.propCons=n;try{save()}catch(e){}render();}};
-  window.propRuleToggle=function(i){S.propRules[i].d=!S.propRules[i].d;try{save()}catch(e){}render();};
-  window.propRuleDel=function(i){S.propRules.splice(i,1);try{save()}catch(e){}render();};
-  window.propRuleAdd=function(){const t=prompt('New rule');if(!t||!t.trim())return;S.propRules.push({t:t.trim(),d:false});try{save()}catch(e){}render();};
-  window.propRuleReset=function(){S.propRules.forEach(r=>r.d=false);try{save()}catch(e){}render();};
-  const rp=window.renderProp;
-  if(typeof rp==='function')window.renderProp=function(){const r=rp.apply(this,arguments);try{render()}catch(e){console.warn('prop',e)}return r;};
-  setTimeout(()=>{try{if($('view-prop').classList.contains('active'))render();}catch(e){}},900);
-})();
-
-/* v7: Risk & R tab (replaces the sparse R Distribution page) */
-(function(){
-  const $=id=>document.getElementById(id);
-  const money=v=>(v<0?'-$':v>0?'+$':'$')+Math.abs(Math.round(v)).toLocaleString('en-US');
-  const cls=v=>v>0?'pos':v<0?'neg':'';
-  const P=x=>x.outcome==='win'?Math.abs(x.resultDollar||0):x.outcome==='loss'?-Math.abs(x.resultDollar||0):0;
-  let c1=null,c2=null,c3=null,c4=null;
-  const R=x=>x.outcome==='loss'?-1:x.outcome==='win'?(x.rr>0?+x.rr:null):0;
-  const tab=[...document.querySelectorAll('.an-sub-tab')].find(b=>/R Distribution/.test(b.textContent));
-  if(tab)tab.textContent='Risk & R';
-  const root=$('an-rdist');
-  if(root&&!$('rd-root')){const d=document.createElement('div');d.id='rd-root';root.appendChild(d);}
-  const axis={grid:{display:false},ticks:{color:'#7d8594',font:{size:10}},border:{display:false}};
-  const yax=(p)=>({grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#7d8594',font:{size:10},callback:v=>(p||'')+v},border:{display:false}});
-  function kill(){[c1,c2,c3,c4].forEach(c=>{if(c)try{c.destroy()}catch(e){}});c1=c2=c3=c4=null;}
-
-  function render(){
-    const el=$('rd-root');if(!el)return;kill();
-    const t=(typeof S!=='undefined'&&S.trades)||[];
-    if(!t.length){el.innerHTML='<div class="an-card ed-empty big">Log some trades to see your risk profile.</div>';return;}
-    const s=[...t].sort((a,b)=>((a.date||'')+(a.time||''))<((b.date||'')+(b.time||''))?-1:1);
-    const rs=s.map(R);const known=rs.filter(v=>v!==null);
-    const wins=s.filter(x=>x.outcome==='win'),loss=s.filter(x=>x.outcome==='loss');
-    const wr=s.length?wins.length/s.length:0;
-    const wR=wins.map(R
+  

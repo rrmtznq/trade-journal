@@ -1,4 +1,126 @@
-ay:flex;gap:8px"><button class="btn btn-pri btn-full" onclick="saveProp()">Save account</button><button class="btn btn-sec" onclick="closeProp()">Cancel</button></div>
+class="an-stat-label">Total Trades</div></div>
+        <div class="an-stat"><div class="an-stat-val pos" id="an-pf">—</div><div class="an-stat-label">Profit Factor</div></div>
+        <div class="an-stat"><div class="an-stat-val" id="an-streak">—</div><div class="an-stat-label">Current Streak</div></div>
+      </div>
+      <div class="an-grid">
+        <div class="an-card"><div class="an-card-label">P&L by Session ($)</div><div class="chart-h"><canvas id="ch-ses"></canvas></div></div>
+        <div class="an-card"><div class="an-card-label">Win Rate by Day</div><div class="chart-h"><canvas id="ch-day"></canvas></div></div>
+        <div class="an-card"><div class="an-card-label">Monthly P&L ($)</div><div class="chart-h"><canvas id="ch-month"></canvas></div></div>
+        <div class="an-card"><div class="an-card-label">Setup Win Rate</div><div class="chart-h"><canvas id="ch-setup"></canvas></div></div>
+      </div>
+      <div class="an-card"><div class="an-card-label">Streak</div><div class="streak-dots" id="streak-dots"></div></div>
+    </div>
+
+    <!-- Calendar -->
+    <div class="an-view" id="an-calendar">
+      <div class="cal-nav">
+        <button class="btn btn-sec" onclick="calNav(-1)">←</button>
+        <div class="cal-month" id="cal-month-label"></div>
+        <button class="btn btn-sec" onclick="calNav(1)">→</button><button class="btn btn-pri" onclick="calToday()">Today</button>
+      </div>
+      <div class="cal-grid" id="cal-grid"></div>
+    </div>
+
+    <!-- Heatmap -->
+    <div class="an-view" id="an-heatmap">
+      <div class="an-card">
+        <div class="an-card-label">Avg P&L % by Session & Day</div>
+        <div class="hmap-wrap"><table class="hmap" id="hmap-table"></table></div>
+      </div>
+    </div>
+
+    <!-- R Distribution -->
+    <div class="an-view" id="an-rdist">
+      <div class="an-card">
+        <div class="an-card-label">R Multiple Distribution</div>
+        <div id="rdist-wrap" style="margin-top:8px"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PSYCHOLOGY -->
+<section id="view-psychology" class="view">
+  <div class="ph"><div><div class="ph-title">Psychology</div><div class="ph-sub">Habit detection and emotional performance</div></div></div>
+  <div class="psych-wrap">
+    <div style="font-size:10px;font-weight:600;color:var(--t3);letter-spacing:.1em;text-transform:uppercase;margin-bottom:12px">Habit Warnings</div>
+    <div id="habit-cards" style="margin-bottom:24px"></div>
+    <div class="an-card" style="margin-bottom:14px"><div class="an-card-label">Win Rate by Emotional State</div><div id="emo-bars" style="margin-top:4px"></div></div>
+    <div class="an-grid">
+      <div class="an-card"><div class="an-card-label">Rules Compliance</div><div id="rules-block"></div></div>
+      <div class="an-card"><div class="an-card-label">Emotion Distribution</div><div class="chart-h"><canvas id="ch-emo"></canvas></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- NOTES -->
+<section id="view-notes" class="view">
+  <div class="ph"><div><div class="ph-title">Notes</div><div class="ph-sub" id="notes-sub">Reviews, ideas and lessons</div></div><button class="btn btn-pri" onclick="newNote('general')">+ New Note</button></div>
+  <div class="notes-layout">
+    <div class="notes-list-col">
+      <div class="nl-top">
+        <input class="t-search" id="note-search" placeholder="Search notes..." oninput="noteQuery=this.value.toLowerCase();renderNoteList()" style="width:100%">
+        <div class="nl-chips" id="note-filters"></div>
+        <div class="nl-quick"><span>New:</span><button onclick="newNote('daily')">Daily</button><button onclick="newNote('idea')">Idea</button><button onclick="newNote('lesson')">Lesson</button><button onclick="newNote('plan')">Plan</button></div>
+      </div>
+      <div id="notes-list"></div>
+    </div>
+    <div class="notes-main">
+      <div class="note-editor" id="note-editor" style="display:none">
+        <div class="ne-top">
+          <select id="note-type" class="t-sel" onchange="saveNote()"></select>
+          <input type="date" id="note-date" class="t-sel" onchange="saveNote()">
+          <div style="flex:1"></div>
+          <button class="btn btn-sec" id="note-pin" onclick="togglePin()">Pin</button>
+          <button class="btn btn-sec" onclick="delNote()">Delete</button>
+        </div>
+        <input class="note-title-input" id="note-title" placeholder="Title..." oninput="saveNote()">
+        <textarea class="note-body-input" id="note-body" placeholder="Start writing..." oninput="saveNote()"></textarea>
+        <div class="ne-foot" id="note-foot"></div>
+      </div>
+      <div class="notes-empty" id="notes-empty" style="display:none">
+        <div style="font-size:16px;font-weight:600;margin-bottom:4px">Start a note</div>
+        <div style="font-size:12px;color:var(--t2);margin-bottom:20px">Pick a template or start blank.</div>
+        <div class="tpl-grid" id="tpl-grid"></div>
+      </div>
+    </div>
+    <div class="notes-side" id="notes-side" style="display:none"></div>
+  </div>
+</section>
+
+<!-- PROP HUB -->
+<section id="view-prop" class="view">
+  <div class="ph"><div><div class="ph-title">Prop Hub</div><div class="ph-sub">Track every challenge and funded account against its rules.</div></div><button class="btn btn-pri" onclick="openProp()">+ Add account</button></div>
+  <div class="trades-wrap"><div id="prop-list" class="prop-grid"></div></div>
+</section>
+
+</main>
+
+<aside id="market" class="market"><div id="market-dyn"></div><div class="mk-card" id="rf-mkcard"><h4 style="display:flex;align-items:center;gap:8px"><svg width="15" height="15" viewBox="0 0 16 16" fill="#ef4444"><path d="M1.5 4A1.5 1.5 0 013 2.5h3L7.5 4H13a1.5 1.5 0 011.5 1.5v7A1.5 1.5 0 0113 14H3a1.5 1.5 0 01-1.5-1.5V4z"/></svg> Red folder news<button class="rf-fbtn" onclick="toggleRfFilter()">Filter</button></h4><div id="rf-filter" style="display:none"></div><div id="rf-panel"></div></div><div class="mk-card"><h4>Headlines</h4><div id="w-mk-news" class="tvw"></div></div></aside>
+
+<div class="toast" id="toast"></div>
+
+<!-- Dashboard customize -->
+<div class="overlay" id="dash-modal">
+  <div class="modal" style="width:480px">
+    <div class="modal-h"><div class="modal-title">Customize Dashboard</div><button class="modal-close" onclick="closeDashCfg()">&#10005;</button></div>
+    <div id="dash-cfg"></div>
+    <div class="cfg-row" style="border-bottom:none;margin-top:6px"><div class="cfg-name">Hide numbers (blur)</div><div class="cfg-switch" id="cfg-hide" onclick="toggleHide()"></div></div>
+    <div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-pri btn-full" onclick="closeDashCfg()">Done</button><button class="btn btn-sec" onclick="resetDash()">Reset</button></div>
+  </div>
+</div>
+
+<!-- Prop account modal -->
+<div class="overlay" id="prop-modal">
+  <div class="modal">
+    <div class="modal-h"><div class="modal-title">Add account</div><button class="modal-close" onclick="closeProp()">&#10005;</button></div>
+    <div class="modal-field"><label>Prop firm</label><input class="li" id="pa-firm" placeholder="e.g. Lucid Trading"></div>
+    <div class="modal-field"><label>Account name</label><input class="li" id="pa-name" placeholder="e.g. 50K Evaluation"></div>
+    <div class="log-row"><div class="lf"><label>Account size ($)</label><input class="li" id="pa-size" type="number" placeholder="50000"></div><div class="lf"><label>Profit target ($)</label><input class="li" id="pa-target" type="number" placeholder="3000"></div></div>
+    <div class="log-row" style="margin-top:13px"><div class="lf"><label>Max drawdown ($)</label><input class="li" id="pa-dd" type="number" placeholder="2000"></div><div class="lf"><label>Daily loss limit ($)</label><input class="li" id="pa-daily" type="number" placeholder="optional"></div></div>
+    <div class="log-row" style="margin:13px 0"><div class="lf"><label>Drawdown type</label><select class="li" id="pa-type"><option value="trailing">Trailing (from peak)</option><option value="static">Static (from start)</option></select></div><div class="lf"><label>Counting trades from</label><input class="li" id="pa-start" type="date"></div></div>
+    <div style="font-size:11px;color:var(--t3);margin-bottom:14px">Enter the numbers from your firm's rules. Progress is calculated from the trades in your journal.</div>
+    <div style="display:flex;gap:8px"><button class="btn btn-pri btn-full" onclick="saveProp()">Save account</button><button class="btn btn-sec" onclick="closeProp()">Cancel</button></div>
   </div>
 </div>
 
@@ -681,102 +803,4 @@ function renderNotes(){
   document.getElementById('notes-empty').style.display=n?'none':'flex';
   document.getElementById('notes-side').style.display=n?'block':'none';
   if(n){
-    document.getElementById('note-title').value=n.title||'';
-    document.getElementById('note-body').value=n.body||'';
-    document.getElementById('note-type').value=n.type||'general';
-    document.getElementById('note-date').value=n.date||todayStr();
-    document.getElementById('note-pin').textContent=n.pinned?'Unpin':'Pin';
-    renderNoteSide();
-  }
-}
-function renderNoteList(){
-  const types=['all',...Object.keys(NOTE_TYPES)];
-  document.getElementById('note-filters').innerHTML=types.map(t=>`<button class="nl-chip${noteFilter===t?' on':''}" onclick="noteFilter='${t}';renderNoteList()">${t==='all'?'All':NOTE_TYPES[t]}</button>`).join('');
-  let list=sortedNotes().filter(n=>noteFilter==='all'||(n.type||'general')===noteFilter);
-  if(noteQuery)list=list.filter(n=>((n.title||'')+' '+(n.body||'')).toLowerCase().includes(noteQuery));
-  document.getElementById('notes-sub').textContent=`${S.notes.length} note${S.notes.length!==1?'s':''}`;
-  document.getElementById('notes-list').innerHTML=list.length?list.map(n=>`<div class="note-item${n.id===activeNoteId?' active':''}" onclick="openNote(${n.id})"><div class="ni-top"><span class="ni-type">${NOTE_TYPES[n.type||'general']}</span>${n.pinned?'<span style="font-size:10px;color:var(--accent)">Pinned</span>':''}<span class="ni-date">${n.date||''}</span></div><div class="ni-title">${esc(n.title)||'Untitled'}</div><div class="ni-prev">${esc((n.body||'').replace(/\s+/g,' ').slice(0,80))||'No content'}</div></div>`).join(''):'<div style="padding:20px 16px;font-size:12px;color:var(--t3)">No notes match.</div>';
-}
-function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
-function renderNoteSide(){
-  const n=S.notes.find(x=>x.id===activeNoteId);if(!n)return;
-  const tt=S.trades.filter(t=>t.date===n.date);
-  const pct=tt.reduce((a,t)=>a+(t.outcome==='win'?Math.abs(t.resultPct||0):t.outcome==='loss'?-Math.abs(t.resultPct||0):0),0);
-  const words=((n.body||'').trim().match(/\S+/g)||[]).length;
-  document.getElementById('notes-side').innerHTML=`
-  <div class="ns-block"><div class="ns-label">Trading on ${n.date}</div>
-    <div class="ns-stats"><div class="ns-stat"><div class="v">${tt.length}</div><div class="l">Trades</div></div><div class="ns-stat"><div class="v">${tt.filter(t=>t.outcome==='win').length}W ${tt.filter(t=>t.outcome==='loss').length}L</div><div class="l">Record</div></div><div class="ns-stat"><div class="v" style="color:${pct>=0?'var(--green)':'var(--red)'}">${pct>=0?'+':''}${pct.toFixed(1)}%</div><div class="l">P&amp;L</div></div></div>
-    ${tt.length?tt.slice(0,5).map(t=>`<div class="ns-trade"><span style="font-weight:600">${t.symbol||'-'} <span style="color:var(--t3);font-weight:400">${t.direction||''}</span></span><span style="color:${t.outcome==='win'?'var(--green)':t.outcome==='loss'?'var(--red)':'var(--t2)'};font-weight:600">${t.resultDollar!=null?fmtD(t.resultDollar):t.outcome}</span></div>`).join(''):'<div style="font-size:12px;color:var(--t3)">No trades logged this day.</div>'}
-  </div>
-  <div class="ns-block"><div class="ns-label">Prompts</div>${(NOTE_TIPS[n.type||'general']||[]).map(t=>`<div class="ns-tip">${t}</div>`).join('')}</div>
-  <div class="ns-block"><div class="ns-label">Note</div><div style="font-size:12px;color:var(--t2);line-height:1.8">${words} words<br>${NOTE_TYPES[n.type||'general']}</div></div>`;
-  document.getElementById('note-foot').innerHTML=`<span>${words} words</span><span>Saved automatically</span>`;
-}
-function newNote(type){
-  type=type||'general';const t=NOTE_TPL[type];
-  const n={id:Date.now(),date:todayStr(),type,title:t.title,body:t.body,pinned:false};
-  S.notes.push(n);activeNoteId=n.id;noteFilter='all';noteQuery='';document.getElementById('note-search').value='';save();renderNotes();
-  const b=document.getElementById('note-body');b.focus();
-}
-function openNote(id){activeNoteId=id;renderNotes();}
-function saveNote(){
-  const n=S.notes.find(x=>x.id===activeNoteId);if(!n)return;
-  n.title=document.getElementById('note-title').value;n.body=document.getElementById('note-body').value;
-  n.type=document.getElementById('note-type').value;n.date=document.getElementById('note-date').value||todayStr();
-  delete n.demo;save();renderNoteList();renderNoteSide();
-}
-function togglePin(){const n=S.notes.find(x=>x.id===activeNoteId);if(!n)return;n.pinned=!n.pinned;save();renderNotes();}
-function delNote(){if(!confirm('Delete this note?'))return;S.notes=S.notes.filter(x=>x.id!==activeNoteId);activeNoteId=null;save();renderNotes();}
-function seedNotes(){
-  const d=(n)=>{const x=new Date();x.setDate(x.getDate()-n);return x.toISOString().slice(0,10);};
-  S.notes=[
-  {id:Date.now()-3,date:d(0),type:'plan',pinned:true,demo:true,title:'Session plan',body:`Bias: long above prior day high.
-
-Key levels: 21,450 / 21,380 / 21,310
-
-News today: CPI at 8:30.
-
-Max trades: 3        Max loss: 1.5%
-
-Only take A+ setups at order blocks with HTF confluence.`},
-  {id:Date.now()-2,date:d(1),type:'daily',demo:true,title:'Daily review',body:`What went well:
-- Waited for the retest instead of chasing.
-
-What I would do differently:
-- Took a second trade right after a loss. Should have stepped away.
-
-Rules broken:
-- Revenge entry within 20 minutes of the stop.
-
-Emotional state: calm until the loss, then frustrated.
-
-One focus for tomorrow: walk away for 30 minutes after any loss.`},
-  {id:Date.now()-1,date:d(3),type:'lesson',demo:true,title:'Lesson learned',body:`The lesson: my best trades come from London and early NY. After 11:30 my win rate drops.
-
-What triggered it: three late-session losses in a row.
-
-New rule I am adding: no new entries after 11:30 unless it is an A+ setup.`}];
-  save();
-}
-
-// ═══════════ SETTINGS ═══════════
-function openSettings(){document.getElementById('set-name').value=S.settings.name||'';document.getElementById('set-acc').value=S.settings.account||'';document.getElementById('set-risk').value=S.settings.risk||'';document.getElementById('settings-modal').classList.add('open');}
-function closeSettings(){document.getElementById('settings-modal').classList.remove('open');}
-function saveSettings(){S.settings.name=document.getElementById('set-name').value||'Trader';S.settings.account=parseFloat(document.getElementById('set-acc').value)||50000;S.settings.risk=parseFloat(document.getElementById('set-risk').value)||1;save();closeSettings();renderDash();toast('Saved!');}
-function exportData(){const b=new Blob([JSON.stringify(S,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='trade-journal.json';a.click();}
-function clearAll(){if(!confirm('Delete all data? This will also remove the demo trades.'))return;S.trades=[];S.sessions=[];S.notes=[];save();closeSettings();go('dashboard');toast('All cleared.');}
-document.getElementById('settings-modal').addEventListener('click',function(e){if(e.target===this)closeSettings();});
-
-// ═══════════ APPEARANCE ═══════════
-function openAppear(){renderThemeGrid();renderColorGrid();document.getElementById('appear-modal').classList.add('open');}
-function closeAppear(){document.getElementById('appear-modal').classList.remove('open');}
-document.getElementById('appear-modal').addEventListener('click',function(e){if(e.target===this)closeAppear();});
-function setAppearTab(btn,v){document.querySelectorAll('.appear-tab').forEach(b=>b.classList.remove('active'));btn.classList.add('active');document.querySelectorAll('.appear-panel').forEach(el=>el.classList.remove('active'));document.getElementById('ap-'+v).classList.add('active');}
-
-// ═══════════ HELPERS ═══════════
-function sesLbl(s){return s==='london'?'London':s==='new_york'?'New York':s==='asian'?'Asian':s==='overlap'?'Overlap':s||'—';}
-function fmtD(v){if(v===null||v===undefined)return'—';return(v>=0?'+$':'-$')+Math.abs(v).toFixed(2);}
-function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.className='toast show';setTimeout(()=>t.className='toast',3000);}
-
-// ═══════════ DASHBOARD CUSTOMIZE ═══════════
-const DASH_DEFAULT=[{id:'pnl',show:true,span:8},{id:'mind',show:true,span:4},{id:'stats',show:true,span:12},{id:'days',show:true,span:12},{id:'recent',show:true,span:6}
+    document.getElementById('note

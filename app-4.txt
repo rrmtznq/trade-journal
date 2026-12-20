@@ -1,4 +1,196 @@
-68bu; x ^= x >> 16; return x; }
+cument.documentElement);
+  const get = (...names) => {
+    for (const n of names) {
+      const v = cssToHex(cs.getPropertyValue(n));
+      if (v) return v;
+    }
+    return undefined;
+  };
+  return normalizePalette({
+    bg: get('--fx-bg', '--bg', '--paper'),
+    surface: get('--fx-surface', '--surface'),
+    ink: get('--fx-ink', '--ink', '--text'),
+    muted: get('--fx-muted', '--muted'),
+    accent: get('--fx-accent', '--accent'),
+    accentInk: get('--fx-accent-ink', '--accent-ink'),
+  });
+}
+
+/* ------------------------------------------------------------------ random */
+
+function hashSeed(s) {
+  if (typeof s === 'number' && Number.isFinite(s)) return Math.abs(Math.floor(s)) % 10000;
+  let h = 2166136261;
+  for (const ch of String(s ?? '')) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return (h >>> 0) % 10000;
+}
+/** seeded random 0..1 (mulberry32) */
+function rng(seed) {
+  let a = (hashSeed(seed) * 2654435761) >>> 0 || 1;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* ------------------------------------------------------------------ params */
+
+/** defaults + given values, clamped to min/max and snapped to step */
+function resolveParams(schema, given) {
+  const out = {};
+  for (const [k, d] of Object.entries(schema || {})) {
+    let v = given && given[k] != null && given[k] !== '' ? Number(given[k]) : d.default;
+    if (!Number.isFinite(v)) v = d.default;
+    if (d.min != null) v = Math.max(d.min, v);
+    if (d.max != null) v = Math.min(d.max, v);
+    if (d.step) v = Math.round((v - (d.min || 0)) / d.step) * d.step + (d.min || 0);
+    out[k] = +v.toFixed(6);
+  }
+  return out;
+}
+
+/*
+  Composition from the seed. Without it every panel of one effect puts its light, blob or focus in
+  the same corner and a 2x2 of cards looks like one picture four times. When the page does not set
+  them, the seed chooses where the calm area sits (and so where the colour gathers, on the other
+  side) and the effect's own focal point. A page that puts text on the effect (the closing call to
+  action, hero text over a frame) sets calmX/calmY to where the text is, and the seed leaves them.
+*/
+const CALM_SPOTS = [[0.18, 0.78], [0.82, 0.78], [0.18, 0.22], [0.82, 0.22], [0.5, 0.85], [0.5, 0.15], [0.12, 0.5], [0.88, 0.5], [0.5, 0.5]];
+const FOCAL = {
+  orbX: [0.3, 0.7], orbY: [0.35, 0.65], originX: [0.05, 0.95], x: [0.25, 0.75], splitX: [0.25, 0.75], splitY: [0.3, 0.7],
+};
+const FOCAL_BY_ID = {
+  ridgeline: { focus: [0.4, 0.6] }, 'gradient-mesh': { angle: [-60, 60] }, 'silk-folds': { angle: [-60, 60] },
+  'line-engraving': { angle: [0, 180] }, 'halftone-screen': { angle: [15, 75] }, 'painterly-landscape': { horizon: [0.4, 0.5], hillY: [0.04, 0.22] },
+};
+function compose(effect, given, seed) {
+  const schema = effect.params || {};
+  const g = { ...(given || {}) };
+  const has = k => g[k] != null && g[k] !== '';
+  const r = rng(`compose:${effect.id}:${seed}`);
+  if (schema.calmX && schema.calmY && !has('calmX') && !has('calmY')) {
+    const [x, y] = CALM_SPOTS[Math.floor(r() * CALM_SPOTS.length)];
+    g.calmX = Math.min(1, Math.max(0, x + (r() - 0.5) * 0.08));
+    g.calmY = Math.min(1, Math.max(0, y + (r() - 0.5) * 0.08));
+  }
+  const focal = { ...FOCAL, ...(FOCAL_BY_ID[effect.id] || {}) };
+  for (const [k, [lo, hi]] of Object.entries(focal)) {
+    if (schema[k] && !has(k)) g[k] = lo + r() * (hi - lo);
+  }
+  return g;
+}
+
+/* ------------------------------------------------------------------ CSS helpers */
+
+/** an SVG film-grain tile as a CSS url(), for pages and fallbacks */
+function grainCSS(opacity = 0.08, frequency = 0.85) {
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='${frequency}' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 ${opacity * 2.2} 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>`;
+  return `url("data:image/svg+xml,${svg.replace(/"/g, "'").replace(/</g, '%3C').replace(/>/g, '%3E').replace(/ /g, '%20')}")`;
+}
+
+/** a calm CSS stand-in drawn from the palette, used when WebGL is missing */
+function fallbackCSS(palette, { at = '78% 18%', tint = 0.32 } = {}) {
+  const p = normalizePalette(palette);
+  const a = color.mix(p.bg, p.accent, tint);
+  const b = color.mix(p.bg, p.ink, color.isDark(p.bg) ? 0.1 : 0.06);
+  return `${grainCSS(color.isDark(p.bg) ? 0.05 : 0.07)}, radial-gradient(70% 90% at ${at}, ${a}, transparent 72%), radial-gradient(80% 100% at 12% 96%, ${b}, transparent 70%), ${p.bg}`;
+}
+
+/* ------------------------------------------------------------------ lifecycle */
+
+const lifecycles = new Set();
+const reducedQuery = HAS_DOM && window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+
+/**
+  Runs draw(t, dt) on animation frames while el is on screen, the tab is visible, nothing paused it
+  and motion is allowed. Under prefers-reduced-motion (or a frozen config.clock) it draws one still
+  frame at `still` seconds. Use it for canvas-2D or DOM effects; fx.shader uses it internally.
+*/
+function lifecycle(el, { draw, still = 3, fps = 60, rootMargin = '12% 0px', onShow, onHide, idle } = {}) {
+  if (!HAS_DOM) throw new Error('fx.lifecycle needs a browser');
+  let userPaused = false, inView = false, destroyed = false, raf = 0, last = 0, sinceDraw = 1e9, t = 0;
+  const reduced = () => !!(reducedQuery && reducedQuery.matches);
+  const now = () => (config.clock != null ? +config.clock : reduced() ? still : t);
+  // idle(): true while there is nothing to animate (a shader showing its CSS fallback), so no frames run
+  const running = () => !destroyed && !userPaused && inView && !document.hidden && config.clock == null && !reduced() && !(idle && idle());
+  const minGap = 1 / Math.max(1, fps) - 0.004;
+
+  function loop(ts) {
+    raf = 0;
+    if (!running()) return;
+    const dt = last ? Math.min((ts - last) / 1000, 0.1) : 0;
+    last = ts;
+    t += dt;
+    sinceDraw += dt;
+    if (dt === 0 || fps >= 60 || sinceDraw >= minGap) {
+      draw(t, sinceDraw > 1e8 ? 0 : sinceDraw);
+      sinceDraw = 0;
+    }
+    raf = requestAnimationFrame(loop);
+  }
+  function sync() {
+    if (destroyed) return;
+    if (running()) {
+      if (!raf) { last = 0; raf = requestAnimationFrame(loop); }
+    } else {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      if (inView && !document.hidden) draw(now(), 0);
+    }
+  }
+  const io = new IntersectionObserver(entries => {
+    const e = entries[entries.length - 1];
+    const was = inView;
+    inView = e.isIntersecting;
+    if (inView && !was && onShow) onShow();
+    if (!inView && was && onHide) onHide();
+    sync();
+  }, { rootMargin });
+  io.observe(el);
+  const onVis = () => sync();
+  document.addEventListener('visibilitychange', onVis);
+  if (reducedQuery) reducedQuery.addEventListener?.('change', onVis);
+  const api = {
+    sync,
+    pause() { userPaused = true; sync(); },
+    resume() { userPaused = false; sync(); },
+    redraw() { if (inView && !destroyed) draw(now(), 0); },
+    destroy() {
+      destroyed = true;
+      if (raf) cancelAnimationFrame(raf);
+      io.disconnect();
+      document.removeEventListener('visibilitychange', onVis);
+      if (reducedQuery) reducedQuery.removeEventListener?.('change', onVis);
+      lifecycles.delete(api);
+    },
+    get time() { return now(); },
+    get visible() { return inView; },
+    get running() { return running(); },
+  };
+  lifecycles.add(api);
+  return api;
+}
+
+/** freeze every effect at time t (seconds); null lets them run again */
+function setClock(t) {
+  config.clock = t == null || t === '' ? null : +t;
+  for (const l of lifecycles) l.sync();
+}
+
+/* ------------------------------------------------------------------ GLSL library */
+
+/*
+  Prepended to every effect fragment shader (after the uniform declarations). Works in GLSL ES 3.00
+  (WebGL2) and 1.00 (WebGL1). Write the output to fxColor. Coordinates: gl_FragCoord is in canvas
+  pixels with y up; u_res is the canvas size in those pixels.
+*/
+const GLSL_LIB = /* glsl */ `
+#if __VERSION__ >= 300
+out vec4 fxColor;
+uint fx_u32(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
 // integer hash of a lattice point (p is floored), 0..1
 float fx_hash(vec2 p) {
   uvec2 q = uvec2(ivec2(floor(p)) + ivec2(8192));
@@ -1061,181 +1253,4 @@ const params = {
 const frag = /* glsl */ `
 float ct_height(vec2 p, float t) {
   // very slow breathing: the field bends a little in place instead of sliding away
-  vec2 w = vec2(fx_noise(p * 0.42 + vec2(t, 3.7)), fx_noise(p * 0.42 + vec2(-2.9, 1.3 - t * 0.83)));
-  p += w * 0.38;
-  float s = 0.0, a = 1.0, nrm = 0.0;
-  for (int i = 0; i < 4; i++) {
-    if (float(i) > u_octaves - 0.5) break;
-    s += a * fx_noise(p);
-    nrm += a;
-    p = mat2(1.6, 1.2, -1.2, 1.6) * p + vec2(5.3, 1.9);
-    a *= 0.42;
-  }
-  return s / sqrt(nrm);
-}
-float ct_field(vec2 fc, float t) {
-  vec2 p = (fc - 0.5 * u_res) / u_res.y * u_scale * 0.62 + u_off;
-  return ct_height(p, t) * u_levels;
-}
-
-void main() {
-  vec2 uv = fx_uv();
-  float t = u_time * u_speed * 1.6;
-  float f = ct_field(gl_FragCoord.xy, t);
-#if __VERSION__ >= 300
-  vec2 g = vec2(dFdx(f), dFdy(f));
-#else
-  vec2 g = vec2(ct_field(gl_FragCoord.xy + vec2(1.0, 0.0), t) - f, ct_field(gl_FragCoord.xy + vec2(0.0, 1.0), t) - f);
-#endif
-  float gl = max(length(g), 1e-5);
-
-  // distance in device px to the nearest contour, and which contour it is
-  float idx = floor(f + 0.5);
-  float dpx = abs(f - idx) / gl;
-  float every = max(u_indexEvery, 1.0);
-  float isIdx = u_indexEvery > 0.5 ? 1.0 - step(0.5, mod(idx, every)) : 0.0;
-
-  float w = u_lineWidth * u_dpr * mix(1.0, 1.85, isIdx);
-  float cov = clamp(max(w, 1.0) * 0.5 + 0.5 - dpx, 0.0, 1.0) * min(w, 1.0);
-  // where lines crowd closer than a few pixels they fade instead of turning into moire
-  float gap = mix(1.0, every, isIdx) / gl;
-  cov *= smoothstep(1.5 * u_dpr, 4.0 * u_dpr, gap);
-
-  // tiny closed loops (a summit or pit just crossing a level) read as specks. They sit where the
-  // field is nearly flat, so only there: step about 5 CSS px up and down the slope; on a normal slope
-  // the field keeps changing at its rate, around a tiny loop it has already turned over
-  float g0 = u_res.y / (u_scale * 0.62 * u_levels);
-  if (cov > 0.0 && 1.0 / gl > 2.5 * g0) {
-    vec2 n = g / gl;
-    float s = 5.0 * u_dpr;
-    float up = ct_field(gl_FragCoord.xy + n * s, t) - f;
-    float dn = f - ct_field(gl_FragCoord.xy - n * s, t);
-    cov *= smoothstep(0.15, 0.55, min(up, dn) / (gl * s));
-  }
-
-  float a = cov * u_opacity * mix(1.0, 1.45, isIdx);
-
-  // fade toward the edges and in the calm area
-  float asp = u_res.x / u_res.y;
-  float e = min(min(uv.x, 1.0 - uv.x) * asp, min(uv.y, 1.0 - uv.y));
-  a *= mix(1.0, smoothstep(0.0, 0.3, e), u_edge);
-  a *= 1.0 - u_calm * fx_calm(uv, vec2(u_calmX, u_calmY), 0.32 + 0.4 * u_calm);
-
-  // the ground: stepped elevation tints between index lines (high ground lifts toward the accent,
-  // low ground deepens a touch toward the ink), then a hillshade lit from the upper left
-  float band = floor(f / every + 0.5);
-  float el = clamp(band / 3.0, -1.0, 1.0);
-  vec3 gnd = el > 0.0 ? mix(u_kGround, u_kHigh, el * u_tint) : mix(u_kGround, u_kLow, -el * u_tint);
-  vec2 gn = g / u_dpr;
-  float lit = clamp(dot(gn, vec2(0.7, -0.7)) * 9.0, -1.0, 1.0);
-  gnd.x += u_shade * 0.05 * lit * u_shadeDir;
-
-  vec3 ink = mix(u_kInk, u_kIdx, isIdx * u_tint);
-  vec3 lab = mix(gnd, ink, a);
-  fxColor = vec4(fx_dither(fx_rgb(lab)), 1.0);
-}
-`;
-
-function tones(P) {
-  const { bg, ink, accent } = P;
-  const dark = color.isDark(bg);
-  // an accent that barely shows on the ground is replaced by a step of the ink
-  const acc = color.contrast(bg, accent) < 1.35 ? color.mix(bg, ink, 0.7) : accent;
-  return {
-    ground: bg,
-    ink,
-    // index lines: halfway to the accent, so they still read as ink
-    idx: color.mix(ink, acc, 0.6),
-    high: color.mix(bg, acc, dark ? 0.16 : 0.13),
-    low: color.mix(bg, ink, dark ? 0.05 : 0.045),
-  };
-}
-
-function uniforms({ palette, seed }) {
-  const k = tones(palette);
-  const off = [((seed * 0.0173) % 37) + 3.1, ((seed * 0.0291) % 41) - 7.7];
-  return {
-    u_kGround: color.labVec(k.ground),
-    u_kInk: color.labVec(k.ink),
-    u_kIdx: color.labVec(k.idx),
-    u_kHigh: color.labVec(k.high),
-    u_kLow: color.labVec(k.low),
-    // lighter relief on dark grounds goes up, on light grounds it goes down a little less
-    u_shadeDir: color.isDark(palette.bg) ? 0.8 : 1,
-    u_off: off,
-  };
-}
-
-// CSS stand-in: a few smooth closed contours around one hill, as an SVG (no repeating rings, so no moire)
-function fallback({ palette: P, params: prm, seed }) {
-  const k = tones(P);
-  const r = makeRng(`contour-fb:${seed}`);
-  const W = 1000, H = 625;
-  const cx = W * (0.55 + r() * 0.25), cy = H * (0.25 + r() * 0.3);
-  const ph = [r() * 6.28, r() * 6.28, r() * 6.28];
-  const line = color.mix(P.bg, P.ink, Math.min(0.9, prm.opacity * 0.9));
-  const idx = color.mix(P.bg, k.idx, Math.min(1, prm.opacity * 1.3));
-  const paths = [];
-  for (let n = 0; n < 16; n++) {
-    const R = 26 + n * 44 + n * n * 1.6;
-    const pts = [];
-    for (let i = 0; i < 28; i++) {
-      const a = (i / 28) * Math.PI * 2;
-      const q = 1 + 0.2 * Math.sin(2 * a + ph[0] + n * 0.11) + 0.09 * Math.sin(3 * a + ph[1] - n * 0.17) + 0.05 * Math.sin(5 * a + ph[2] + n * 0.3);
-      pts.push([cx + Math.cos(a) * R * q * 1.25, cy + Math.sin(a) * R * q]);
-    }
-    // closed Catmull-Rom curve as cubic Beziers
-    let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
-    for (let i = 0; i < pts.length; i++) {
-      const p0 = pts[(i - 1 + pts.length) % pts.length], p1 = pts[i], p2 = pts[(i + 1) % pts.length], p3 = pts[(i + 2) % pts.length];
-      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-      d += `C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
-    }
-    const heavy = prm.indexEvery > 0 && (n + 1) % prm.indexEvery === 0;
-    paths.push(`<path d='${d}' stroke='${heavy ? idx : line}' stroke-width='${heavy ? 1.7 : 1}' vector-effect='non-scaling-stroke'/>`);
-  }
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${W} ${H}' preserveAspectRatio='xMidYMid slice'><g fill='none'>${paths.join('')}</g></svg>`;
-  const url = `url("data:image/svg+xml,${encodeURIComponent(svg).replace(/'/g, '%27')}")`;
-  return `${url} center / cover no-repeat, radial-gradient(60% 70% at ${(cx / W * 100).toFixed(0)}% ${(cy / H * 100).toFixed(0)}%, ${k.high}, ${P.bg} 70%), ${P.bg}`;
-}
-
-return {
-  id: 'contour-lines',
-  name: 'Topographic contours',
-  family: 'pattern',
-  params,
-  mount(el, { palette, params: given, seed }) {
-    return shader(el, { frag, schema: params, params: given, palette, seed, uniforms, still: 5, fallback });
-  },
-};
-
-})());}catch(e){console.warn("fx",'contour-lines',e)}
-try{register((()=>{
-// grain-gradient: a soft tonal ramp and three blobs of the page colours, mixed in OKLab, under fine
-// film grain and a grainy dissolve between the colours (the sand-print look).
-
-const params = {
-  show:{default:0,min:0,max:1,step:1}, phase:{default:0,min:0,max:1,step:.01},
-  speed:       { default: 0.5,  min: 0, max: 2, step: 0.01 },  // how fast the shapes drift
-  softness:    { default: 0.74, min: 0, max: 1, step: 0.01 },  // size and edge softness of the blobs
-  warp:        { default: 0.38,  min: 0, max: 1, step: 0.01 },  // slow organic bending of the shapes
-  grain:       { default: 0.32,  min: 0, max: 1, step: 0.01 },  // film grain strength
-  scatter:     { default: 0.28,  min: 0, max: 1, step: 0.01 },  // grainy dissolve between colours
-  tint:        { default: 0.5,  min: 0, max: 1, step: 0.01 },  // how much accent enters
-  contrast:    { default: 0.55, min: 0, max: 1, step: 0.01 },  // how far the colours move from the background
-  calm:        { default: 0.5,  min: 0, max: 1, step: 0.01 },  // flatten the area where text sits
-  calmX:       { default: 0.25, min: 0, max: 1, step: 0.01 },  // calm area centre, 0 left .. 1 right
-  calmY:       { default: 0.7,  min: 0, max: 1, step: 0.01 },  // calm area centre, 0 top .. 1 bottom
-  grainMotion: { default: 0,    min: 0, max: 1, step: 1 },     // 1 grain moves like film, 0 still grain
-};
-
-const frag = /* glsl */ `
-float blobW(vec2 p, vec4 b, float t) {
-  vec2 c = b.xy + 0.13 * vec2(sin(t + b.w), cos(t * 0.83 + b.w * 1.7));
-  float r = length(p - c) / (b.z * (0.6 + 0.7 * u_softness));
-  // flat core, then an edge from firm (exponent 6) to soft (exponent 2)
-  return exp(-pow(r, 6.0 - 4.0 * u_softness) * 1.2);
-}
-
-// grainy dissolve in weight space: a blend weight is pushed up or down by this grain's own random
-// value, most in the middle of a transition and not at all in flat areas, so co
+  vec2 w = vec2(f

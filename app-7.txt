@@ -1,4 +1,126 @@
-).filter(v=>v!==null);
+}
+  window.editGoal=function(){const v=prompt('Monthly profit goal ($)',(S.goal||2000));if(v===null)return;const n=parseFloat(v);if(isFinite(n)&&n>0){S.goal=n;try{save()}catch(e){}dashExtra();}};
+  const rd=window.renderDash;
+  if(typeof rd==='function')window.renderDash=function(){const r=rd.apply(this,arguments);try{dashExtra()}catch(e){console.warn('dx',e)}return r;};
+  try{dashExtra()}catch(e){}
+  try{if($('view-analytics')&&$('view-analytics').classList.contains('active'))renderEdge();}catch(e){}
+  setTimeout(()=>{try{dashExtra()}catch(e){}try{if($('view-analytics').classList.contains('active'))renderEdge();}catch(e){}},900);
+})();
+
+/* v6: richer Prop Hub */
+(function(){
+  const $=id=>document.getElementById(id);
+  const money=v=>(v<0?'-$':'$')+Math.abs(Math.round(v)).toLocaleString('en-US');
+  const sgn=v=>(v>0?'+':'')+money(v);
+  const cls=v=>v>0?'pos':v<0?'neg':'';
+  let ch1=null,ch2=null;
+  const DEF_RULES=['Max 2 losing trades, then stop','Risk the same size on every trade','No trading through red-folder news','Stop at the daily loss limit, no exceptions','Journal every trade before the next one'];
+
+  function acct(a){
+    const tr=S.trades.filter(t=>t.resultDollar!=null&&(!a.start||t.date>=a.start)).sort((x,y)=>(x.date+(x.time||'')).localeCompare(y.date+(y.time||'')));
+    let eq=0,peak=0;const series=[],floor=[],byDay={};
+    tr.forEach(t=>{eq+=t.resultDollar;peak=Math.max(peak,eq);series.push(eq);floor.push(a.type==='static'?-a.maxDD:peak-a.maxDD);byDay[t.date]=(byDay[t.date]||0)+t.resultDollar;});
+    const days=Object.keys(byDay).sort();
+    const vals=days.map(d=>byDay[d]);
+    const ddNow=a.type==='static'?Math.max(0,-eq):Math.max(0,peak-eq);
+    return{tr,eq,peak,series,floor,byDay,days,vals,ddNow,best:vals.length?Math.max(...vals):0,avg:vals.length?eq/vals.length:0,labels:tr.map(t=>t.date)};
+  }
+  function addBiz(d,n){const x=new Date(d);while(n>0){x.setDate(x.getDate()+1);const w=x.getDay();if(w!==0&&w!==6)n--;}return x;}
+
+  function render(){
+    const wrap=document.querySelector('#view-prop .trades-wrap');if(!wrap)return;
+    let ex=$('prop-extra');if(!ex){ex=document.createElement('div');ex.id='prop-extra';wrap.appendChild(ex);}
+    if(ch1){try{ch1.destroy()}catch(e){}ch1=null;}if(ch2){try{ch2.destroy()}catch(e){}ch2=null;}
+    const list=S.prop||[];if(!list.length){ex.innerHTML='';return;}
+    const A=list.map(a=>({a,m:acct(a)}));
+    const main=A[0];const a=main.a,m=main.m;
+    const totalSize=list.reduce((s,x)=>s+(x.size||0),0),totalPnl=A.reduce((s,x)=>s+x.m.eq,0);
+    const toTarget=a.target?Math.max(0,a.target-m.eq):0;
+    const daysLeft=a.target&&m.avg>0?Math.ceil(toTarget/m.avg):null;
+    const eta=daysLeft!==null?addBiz(new Date(),daysLeft):null;
+    const need=a.target&&m.days.length?(toTarget/Math.max(1,10)):0;
+    const consT=+(S.propCons)||40;
+    const consPct=m.eq>0?m.best/m.eq*100:0;
+    const consOk=consPct<=consT;
+    const rules=(S.propRules=S.propRules||DEF_RULES.map(t=>({t,d:false})));
+    const kp=(l,v,s,c)=>`<div class="an-card ed-kpi pk"><div class="ed-kl">${l}</div><div class="ed-kv ${c||''}">${v}</div><div class="ed-ks">${s}</div></div>`;
+    ex.innerHTML=`
+    <div class="ed-kpis pk-kpis">
+      ${kp('Accounts',list.length,money(totalSize)+' total size')}
+      ${kp('Combined P&L',sgn(totalPnl),'across all accounts',cls(totalPnl))}
+      ${kp('Distance to target',a.target?money(toTarget):'—',a.target?Math.round(Math.min(100,m.eq/a.target*100))+'% complete':'no target set')}
+      ${kp('Drawdown room',a.maxDD?money(Math.max(0,a.maxDD-m.ddNow)):'—',a.maxDD?money(m.ddNow)+' used':'no limit set',a.maxDD&&m.ddNow/a.maxDD>.6?'neg':'pos')}
+    </div>
+    <div class="ed-row2">
+      <div class="an-card"><div class="ed-ch"><div class="an-card-label">${a.firm} · equity vs rules</div><div class="ed-legend"><i style="background:var(--accent)"></i>Equity<i class="g"></i>Target<i class="r"></i>Drawdown floor</div></div><div class="ed-eq"><canvas id="pk-eq"></canvas></div></div>
+      <div class="an-card"><div class="an-card-label">Projection</div>
+        <div class="pk-proj">${daysLeft!==null?`<div class="ed-kv">${daysLeft}<small> trading days</small></div><div class="ed-ks">to reach ${money(a.target)} at your average of ${sgn(m.avg)} per day</div><div class="pk-eta">Estimated ${eta.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</div>`:`<div class="ed-ks">Set a profit target and keep trading green days to see a projection.</div>`}</div>
+        <div class="ed-label2" style="margin-top:22px">Consistency <span class="ed-dim">best day ÷ total profit</span></div>
+        <div class="ed-bar-top"><span>${m.eq>0?consPct.toFixed(0)+'%':'—'}</span><b class="${consOk?'pos':'neg'}">${m.eq>0?(consOk?'Within '+consT+'% limit':'Over '+consT+'% limit'):''}</b></div>
+        <div class="ed-track"><i class="${consOk?'g':'r'}" style="width:${Math.min(100,consPct/Math.max(consT,1)*100*.5)}%"></i></div>
+        <button class="btn btn-sec ed-small" onclick="propCons()">Edit limit (${consT}%)</button>
+        <div class="ed-ks" style="margin-top:8px">Many firms cap how much one day can contribute to your profit. Check your own firm's rule and set the limit here.</div>
+      </div>
+    </div>
+    <div class="ed-row2 pk-row2">
+      <div class="an-card"><div class="ed-ch"><div class="an-card-label">Daily P&L${a.daily?' vs daily loss limit':''}</div></div><div class="ed-eq" style="height:210px"><canvas id="pk-day"></canvas></div></div>
+      <div class="an-card"><div class="ed-ch"><div class="an-card-label">My rules</div><button class="btn btn-sec ed-small" style="margin:0" onclick="propRuleAdd()">+ Add</button></div>
+        <div class="pk-rules">${rules.map((r,i)=>`<label class="pk-rule ${r.d?'done':''}"><input type="checkbox" ${r.d?'checked':''} onchange="propRuleToggle(${i})"><span class="pk-box"></span><em>${r.t.replace(/</g,'&lt;')}</em><button onclick="event.preventDefault();propRuleDel(${i})" title="Remove">×</button></label>`).join('')}</div>
+        <button class="btn btn-sec ed-small" onclick="propRuleReset()">Reset for today</button>
+      </div>
+    </div>`;
+    if(window.Chart){
+      const e=$('pk-eq');if(e&&m.series.length){
+        const ctx=e.getContext('2d'),g=ctx.createLinearGradient(0,0,0,260);g.addColorStop(0,'rgba(139,124,246,.4)');g.addColorStop(1,'rgba(139,124,246,0)');
+        const ac=getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()||'#8b7cf6';
+        const ds=[{data:m.series,borderColor:ac,backgroundColor:g,fill:true,tension:.3,pointRadius:0,borderWidth:2}];
+        if(a.target)ds.push({data:m.series.map(()=>a.target),borderColor:'rgba(52,209,122,.8)',borderDash:[6,5],pointRadius:0,borderWidth:1.3,fill:false});
+        if(a.maxDD)ds.push({data:m.floor,borderColor:'rgba(240,96,93,.85)',borderDash:[6,5],pointRadius:0,borderWidth:1.3,fill:false,stepped:a.type==='static'?false:'before'});
+        ch1=new Chart(e,{type:'line',data:{labels:m.labels,datasets:ds},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false}},scales:{x:{grid:{display:false},ticks:{color:'#7d8594',maxTicksLimit:6,font:{size:10}},border:{display:false}},y:{grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#7d8594',font:{size:10},callback:v=>'$'+v},border:{display:false}}}}});
+      }
+      const d=$('pk-day');if(d&&m.vals.length){
+        const days=m.days.slice(-20),vals=m.vals.slice(-20);
+        const ds=[{type:'bar',data:vals,backgroundColor:vals.map(v=>v>=0?'rgba(52,209,122,.65)':'rgba(240,96,93,.65)'),borderRadius:5}];
+        if(a.daily)ds.push({type:'line',data:vals.map(()=>-a.daily),borderColor:'rgba(240,96,93,.8)',borderDash:[6,5],pointRadius:0,borderWidth:1.3});
+        ch2=new Chart(d,{data:{labels:days.map(x=>x.slice(5)),datasets:ds},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{display:false},ticks:{color:'#7d8594',font:{size:10}},border:{display:false}},y:{grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#7d8594',font:{size:10},callback:v=>'$'+v},border:{display:false}}}}});
+      }
+    }
+  }
+  window.propCons=function(){const v=prompt('Max share of total profit one day may account for (%)',S.propCons||40);if(v===null)return;const n=parseFloat(v);if(isFinite(n)&&n>0&&n<=100){S.propCons=n;try{save()}catch(e){}render();}};
+  window.propRuleToggle=function(i){S.propRules[i].d=!S.propRules[i].d;try{save()}catch(e){}render();};
+  window.propRuleDel=function(i){S.propRules.splice(i,1);try{save()}catch(e){}render();};
+  window.propRuleAdd=function(){const t=prompt('New rule');if(!t||!t.trim())return;S.propRules.push({t:t.trim(),d:false});try{save()}catch(e){}render();};
+  window.propRuleReset=function(){S.propRules.forEach(r=>r.d=false);try{save()}catch(e){}render();};
+  const rp=window.renderProp;
+  if(typeof rp==='function')window.renderProp=function(){const r=rp.apply(this,arguments);try{render()}catch(e){console.warn('prop',e)}return r;};
+  setTimeout(()=>{try{if($('view-prop').classList.contains('active'))render();}catch(e){}},900);
+})();
+
+/* v7: Risk & R tab (replaces the sparse R Distribution page) */
+(function(){
+  const $=id=>document.getElementById(id);
+  const money=v=>(v<0?'-$':v>0?'+$':'$')+Math.abs(Math.round(v)).toLocaleString('en-US');
+  const cls=v=>v>0?'pos':v<0?'neg':'';
+  const P=x=>x.outcome==='win'?Math.abs(x.resultDollar||0):x.outcome==='loss'?-Math.abs(x.resultDollar||0):0;
+  let c1=null,c2=null,c3=null,c4=null;
+  const R=x=>x.outcome==='loss'?-1:x.outcome==='win'?(x.rr>0?+x.rr:null):0;
+  const tab=[...document.querySelectorAll('.an-sub-tab')].find(b=>/R Distribution/.test(b.textContent));
+  if(tab)tab.textContent='Risk & R';
+  const root=$('an-rdist');
+  if(root&&!$('rd-root')){const d=document.createElement('div');d.id='rd-root';root.appendChild(d);}
+  const axis={grid:{display:false},ticks:{color:'#7d8594',font:{size:10}},border:{display:false}};
+  const yax=(p)=>({grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#7d8594',font:{size:10},callback:v=>(p||'')+v},border:{display:false}});
+  function kill(){[c1,c2,c3,c4].forEach(c=>{if(c)try{c.destroy()}catch(e){}});c1=c2=c3=c4=null;}
+
+  function render(){
+    const el=$('rd-root');if(!el)return;kill();
+    const t=(typeof S!=='undefined'&&S.trades)||[];
+    if(!t.length){el.innerHTML='<div class="an-card ed-empty big">Log some trades to see your risk profile.</div>';return;}
+    const s=[...t].sort((a,b)=>((a.date||'')+(a.time||''))<((b.date||'')+(b.time||''))?-1:1);
+    const rs=s.map(R);const known=rs.filter(v=>v!==null);
+    const wins=s.filter(x=>x.outcome==='win'),loss=s.filter(x=>x.outcome==='loss');
+    const wr=s.length?wins.length/s.length:0;
+    const wR=wins.map(R).filter(v=>v!==null);
     const avgWR=wR.length?wR.reduce((a,b)=>a+b,0)/wR.length:0;
     const bestR=wR.length?Math.max(...wR):0;
     const expR=known.length?known.reduce((a,b)=>a+b,0)/known.length:0;
@@ -52,6 +174,85 @@
   const rr=window.renderRDist;
   window.renderRDist=function(){try{if(typeof rr==='function')rr.apply(this,arguments)}catch(e){}try{render()}catch(e){console.warn('rd',e)}};
   setTimeout(()=>{try{if($('an-rdist').classList.contains('active'))render();}catch(e){}},900);
+})();
+
+/* v8: Session tab redesign (briefing hero, session windows, news, progress) */
+(function(){
+  const $=id=>document.getElementById(id);
+  const view=$('view-session');if(!view)return;
+  const money=v=>(v<0?'-$':'$')+Math.abs(Math.round(v)).toLocaleString('en-US');
+  const ET='America/New_York';
+  const etParts=(d=new Date())=>{const f=new Intl.DateTimeFormat('en-US',{timeZone:ET,hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,weekday:'short'}).formatToParts(d);const o={};f.forEach(p=>o[p.type]=p.value);return{h:(+o.hour)%24,m:+o.minute,s:+o.second,wd:o.weekday};};
+  const etDay=(d=new Date())=>d.toLocaleDateString('en-CA',{timeZone:ET});
+  const WIN=[['asian','Asian',19*60,4*60],['london','London',3*60,12*60],['new_york','New York',8*60,17*60]];
+  const inWin=(min,a,b)=>a<b?(min>=a&&min<b):(min>=a||min<b);
+  const fmtH=m=>{const h=Math.floor(m/60)%24,mm=m%60;return(h%12||12)+(mm?':'+String(mm).padStart(2,'0'):'')+(h<12?'am':'pm');};
+  const until=(min,target)=>{let d=target-min;if(d<=0)d+=1440;return d;};
+  const fmtD=m=>m>=60?Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m':m+'m';
+
+  // inject hero + news card once
+  const ph=view.querySelector('.ph');
+  let hero=$('sess-hero');
+  if(!hero){
+    hero=document.createElement('div');hero.id='sess-hero';
+    ph.insertAdjacentElement('afterend',hero);
+  }
+  const right=view.querySelector('.sess-right');
+  if(right&&!$('sess-news')){
+    const c=document.createElement('div');c.className='rate-block';c.id='sess-news-card';
+    c.innerHTML='<div class="rate-block-title">High-impact news today (US)</div><div id="sess-news"></div>';
+    right.insertBefore(c,right.firstChild);
+  }
+  const left=view.querySelector('.sess-left');
+  const chkBlock=$('sess-checklist')&&$('sess-checklist').parentElement;
+  if(chkBlock&&!$('sess-prog')){
+    const t=chkBlock.querySelector('.rate-block-title');
+    t.insertAdjacentHTML('afterend','<div class="sp-wrap"><div class="sp-bar"><i id="sess-prog"></i></div><span id="sess-prog-t">0 of 5</span></div>');
+  }
+
+  function todayHigh(){
+    const ev=(window.CAL_DATA&&window.CAL_DATA.events)||[];const td=etDay();
+    return ev.filter(e=>e.impact==='High'&&e.country==='USD'&&etDay(new Date(e.date))===td).sort((a,b)=>new Date(a.date)-new Date(b.date));
+  }
+  function render(){
+    const now=etParts(),min=now.h*60+now.m;
+    const weekend=now.wd==='Sat'||(now.wd==='Sun'&&now.h<17);
+    const cells=WIN.map(w=>{
+      const open=!weekend&&inWin(min,w[2],w[3]);
+      const sub=open?'Closes in '+fmtD(until(min,w[3])):'Opens in '+fmtD(until(min,w[2]));
+      return`<div class="sh-win${open?' open':''}"><div class="sh-dot"></div><div><b>${w[1]}</b><small>${fmtH(w[2])}–${fmtH(w[3])} ET</small></div><span>${weekend?'Weekend':sub}</span></div>`;
+    }).join('');
+    const today=etDay();
+    const tt=(typeof S!=='undefined'?S.trades:[]).filter(t=>t.date===today);
+    const pnl=tt.reduce((a,t)=>a+(t.outcome==='win'?Math.abs(t.resultDollar||0):t.outcome==='loss'?-Math.abs(t.resultDollar||0):0),0);
+    const a=(typeof propDaily==='function')?propDaily():null;
+    const room=a?Math.max(0,a.daily-Math.max(0,-pnl)):null;
+    const hi=todayHigh();
+    const nowMs=Date.now();const nxt=hi.find(e=>new Date(e.date).getTime()>nowMs);
+    const stat=(l,v,s,c)=>`<div class="sh-stat"><span>${l}</span><b class="${c||''}">${v}</b><small>${s}</small></div>`;
+    const clock=new Date().toLocaleTimeString('en-US',{timeZone:ET,hour:'numeric',minute:'2-digit',hour12:true});
+    hero.innerHTML=`<div class="sh-top"><div class="sh-clock"><small>New York time</small><b>${clock}</b></div><div class="sh-wins">${cells}</div></div>
+      <div class="sh-stats">
+        ${stat('Risk room today',room===null?'—':money(room),a?('of '+money(a.daily)+' daily limit'):'add a prop account',room!==null&&room<a.daily*.4?'neg':'pos')}
+        ${stat('Today so far',(pnl>=0?'+':'')+money(pnl),tt.length+' trade'+(tt.length===1?'':'s'),pnl>0?'pos':pnl<0?'neg':'')}
+        ${stat('Red-folder events',String(hi.length),hi.length?'US high impact today':'a clear calendar',hi.length?'warn':'')}
+        ${stat('Next event',nxt?new Date(nxt.date).toLocaleTimeString('en-US',{timeZone:ET,hour:'numeric',minute:'2-digit'}):'None',nxt?nxt.title:'nothing left today')}
+      </div>`;
+    const nw=$('sess-news');
+    if(nw)nw.innerHTML=hi.length?hi.map(e=>{const past=new Date(e.date).getTime()<nowMs;return`<div class="sn-row${past?' past':''}"><b>${new Date(e.date).toLocaleTimeString('en-US',{timeZone:ET,hour:'numeric',minute:'2-digit'})}</b><div><span>${e.title}</span><small>${e.forecast?'Forecast '+e.forecast:''}${e.forecast&&e.previous?' · ':''}${e.previous?'Previous '+e.previous:''}</small></div><i></i></div>`;}).join(''):'<div class="sn-empty">No red-folder US events today. Fewer surprises, but stay disciplined.</div>';
+    // checklist progress + begin button label
+    const items=(typeof checkItems==='function')?checkItems():[];
+    const done=items.filter((_,i)=>typeof chkState!=='undefined'&&chkState[i]).length;
+    const pg=$('sess-prog');if(pg){pg.style.width=(items.length?done/items.length*100:0)+'%';$('sess-prog-t').textContent=done+' of '+items.length;}
+    const bb=view.querySelector('.sess-left .btn-grn');
+    if(bb){const ready=typeof sf!=='undefined'&&sf.ready;bb.innerHTML='&#9655; Begin session'+(ready?' · '+done+'/'+items.length+' checked':'');bb.classList.toggle('dim',!ready);}
+  }
+  const rs=window.renderSessSide;
+  if(typeof rs==='function')window.renderSessSide=function(){const r=rs.apply(this,arguments);try{render()}catch(e){console.warn('sess',e)}return r;};
+  const rr=window.renderReady;
+  if(typeof rr==='function')window.renderReady=function(){const r=rr.apply(this,arguments);try{render()}catch(e){}return r;};
+  setInterval(()=>{if(view.classList.contains('active'))try{render()}catch(e){}},15000);
+  setTimeout(()=>{try{render()}catch(e){}},900);
 })();
 
 </script>

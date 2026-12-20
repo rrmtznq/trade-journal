@@ -1,4 +1,181 @@
-lours meet in a fine
+x_noise(p * 0.42 + vec2(t, 3.7)), fx_noise(p * 0.42 + vec2(-2.9, 1.3 - t * 0.83)));
+  p += w * 0.38;
+  float s = 0.0, a = 1.0, nrm = 0.0;
+  for (int i = 0; i < 4; i++) {
+    if (float(i) > u_octaves - 0.5) break;
+    s += a * fx_noise(p);
+    nrm += a;
+    p = mat2(1.6, 1.2, -1.2, 1.6) * p + vec2(5.3, 1.9);
+    a *= 0.42;
+  }
+  return s / sqrt(nrm);
+}
+float ct_field(vec2 fc, float t) {
+  vec2 p = (fc - 0.5 * u_res) / u_res.y * u_scale * 0.62 + u_off;
+  return ct_height(p, t) * u_levels;
+}
+
+void main() {
+  vec2 uv = fx_uv();
+  float t = u_time * u_speed * 1.6;
+  float f = ct_field(gl_FragCoord.xy, t);
+#if __VERSION__ >= 300
+  vec2 g = vec2(dFdx(f), dFdy(f));
+#else
+  vec2 g = vec2(ct_field(gl_FragCoord.xy + vec2(1.0, 0.0), t) - f, ct_field(gl_FragCoord.xy + vec2(0.0, 1.0), t) - f);
+#endif
+  float gl = max(length(g), 1e-5);
+
+  // distance in device px to the nearest contour, and which contour it is
+  float idx = floor(f + 0.5);
+  float dpx = abs(f - idx) / gl;
+  float every = max(u_indexEvery, 1.0);
+  float isIdx = u_indexEvery > 0.5 ? 1.0 - step(0.5, mod(idx, every)) : 0.0;
+
+  float w = u_lineWidth * u_dpr * mix(1.0, 1.85, isIdx);
+  float cov = clamp(max(w, 1.0) * 0.5 + 0.5 - dpx, 0.0, 1.0) * min(w, 1.0);
+  // where lines crowd closer than a few pixels they fade instead of turning into moire
+  float gap = mix(1.0, every, isIdx) / gl;
+  cov *= smoothstep(1.5 * u_dpr, 4.0 * u_dpr, gap);
+
+  // tiny closed loops (a summit or pit just crossing a level) read as specks. They sit where the
+  // field is nearly flat, so only there: step about 5 CSS px up and down the slope; on a normal slope
+  // the field keeps changing at its rate, around a tiny loop it has already turned over
+  float g0 = u_res.y / (u_scale * 0.62 * u_levels);
+  if (cov > 0.0 && 1.0 / gl > 2.5 * g0) {
+    vec2 n = g / gl;
+    float s = 5.0 * u_dpr;
+    float up = ct_field(gl_FragCoord.xy + n * s, t) - f;
+    float dn = f - ct_field(gl_FragCoord.xy - n * s, t);
+    cov *= smoothstep(0.15, 0.55, min(up, dn) / (gl * s));
+  }
+
+  float a = cov * u_opacity * mix(1.0, 1.45, isIdx);
+
+  // fade toward the edges and in the calm area
+  float asp = u_res.x / u_res.y;
+  float e = min(min(uv.x, 1.0 - uv.x) * asp, min(uv.y, 1.0 - uv.y));
+  a *= mix(1.0, smoothstep(0.0, 0.3, e), u_edge);
+  a *= 1.0 - u_calm * fx_calm(uv, vec2(u_calmX, u_calmY), 0.32 + 0.4 * u_calm);
+
+  // the ground: stepped elevation tints between index lines (high ground lifts toward the accent,
+  // low ground deepens a touch toward the ink), then a hillshade lit from the upper left
+  float band = floor(f / every + 0.5);
+  float el = clamp(band / 3.0, -1.0, 1.0);
+  vec3 gnd = el > 0.0 ? mix(u_kGround, u_kHigh, el * u_tint) : mix(u_kGround, u_kLow, -el * u_tint);
+  vec2 gn = g / u_dpr;
+  float lit = clamp(dot(gn, vec2(0.7, -0.7)) * 9.0, -1.0, 1.0);
+  gnd.x += u_shade * 0.05 * lit * u_shadeDir;
+
+  vec3 ink = mix(u_kInk, u_kIdx, isIdx * u_tint);
+  vec3 lab = mix(gnd, ink, a);
+  fxColor = vec4(fx_dither(fx_rgb(lab)), 1.0);
+}
+`;
+
+function tones(P) {
+  const { bg, ink, accent } = P;
+  const dark = color.isDark(bg);
+  // an accent that barely shows on the ground is replaced by a step of the ink
+  const acc = color.contrast(bg, accent) < 1.35 ? color.mix(bg, ink, 0.7) : accent;
+  return {
+    ground: bg,
+    ink,
+    // index lines: halfway to the accent, so they still read as ink
+    idx: color.mix(ink, acc, 0.6),
+    high: color.mix(bg, acc, dark ? 0.16 : 0.13),
+    low: color.mix(bg, ink, dark ? 0.05 : 0.045),
+  };
+}
+
+function uniforms({ palette, seed }) {
+  const k = tones(palette);
+  const off = [((seed * 0.0173) % 37) + 3.1, ((seed * 0.0291) % 41) - 7.7];
+  return {
+    u_kGround: color.labVec(k.ground),
+    u_kInk: color.labVec(k.ink),
+    u_kIdx: color.labVec(k.idx),
+    u_kHigh: color.labVec(k.high),
+    u_kLow: color.labVec(k.low),
+    // lighter relief on dark grounds goes up, on light grounds it goes down a little less
+    u_shadeDir: color.isDark(palette.bg) ? 0.8 : 1,
+    u_off: off,
+  };
+}
+
+// CSS stand-in: a few smooth closed contours around one hill, as an SVG (no repeating rings, so no moire)
+function fallback({ palette: P, params: prm, seed }) {
+  const k = tones(P);
+  const r = makeRng(`contour-fb:${seed}`);
+  const W = 1000, H = 625;
+  const cx = W * (0.55 + r() * 0.25), cy = H * (0.25 + r() * 0.3);
+  const ph = [r() * 6.28, r() * 6.28, r() * 6.28];
+  const line = color.mix(P.bg, P.ink, Math.min(0.9, prm.opacity * 0.9));
+  const idx = color.mix(P.bg, k.idx, Math.min(1, prm.opacity * 1.3));
+  const paths = [];
+  for (let n = 0; n < 16; n++) {
+    const R = 26 + n * 44 + n * n * 1.6;
+    const pts = [];
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * Math.PI * 2;
+      const q = 1 + 0.2 * Math.sin(2 * a + ph[0] + n * 0.11) + 0.09 * Math.sin(3 * a + ph[1] - n * 0.17) + 0.05 * Math.sin(5 * a + ph[2] + n * 0.3);
+      pts.push([cx + Math.cos(a) * R * q * 1.25, cy + Math.sin(a) * R * q]);
+    }
+    // closed Catmull-Rom curve as cubic Beziers
+    let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+    for (let i = 0; i < pts.length; i++) {
+      const p0 = pts[(i - 1 + pts.length) % pts.length], p1 = pts[i], p2 = pts[(i + 1) % pts.length], p3 = pts[(i + 2) % pts.length];
+      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+      d += `C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+    }
+    const heavy = prm.indexEvery > 0 && (n + 1) % prm.indexEvery === 0;
+    paths.push(`<path d='${d}' stroke='${heavy ? idx : line}' stroke-width='${heavy ? 1.7 : 1}' vector-effect='non-scaling-stroke'/>`);
+  }
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${W} ${H}' preserveAspectRatio='xMidYMid slice'><g fill='none'>${paths.join('')}</g></svg>`;
+  const url = `url("data:image/svg+xml,${encodeURIComponent(svg).replace(/'/g, '%27')}")`;
+  return `${url} center / cover no-repeat, radial-gradient(60% 70% at ${(cx / W * 100).toFixed(0)}% ${(cy / H * 100).toFixed(0)}%, ${k.high}, ${P.bg} 70%), ${P.bg}`;
+}
+
+return {
+  id: 'contour-lines',
+  name: 'Topographic contours',
+  family: 'pattern',
+  params,
+  mount(el, { palette, params: given, seed }) {
+    return shader(el, { frag, schema: params, params: given, palette, seed, uniforms, still: 5, fallback });
+  },
+};
+
+})());}catch(e){console.warn("fx",'contour-lines',e)}
+try{register((()=>{
+// grain-gradient: a soft tonal ramp and three blobs of the page colours, mixed in OKLab, under fine
+// film grain and a grainy dissolve between the colours (the sand-print look).
+
+const params = {
+  show:{default:0,min:0,max:1,step:1}, phase:{default:0,min:0,max:1,step:.01},
+  speed:       { default: 0.5,  min: 0, max: 2, step: 0.01 },  // how fast the shapes drift
+  softness:    { default: 0.74, min: 0, max: 1, step: 0.01 },  // size and edge softness of the blobs
+  warp:        { default: 0.38,  min: 0, max: 1, step: 0.01 },  // slow organic bending of the shapes
+  grain:       { default: 0.32,  min: 0, max: 1, step: 0.01 },  // film grain strength
+  scatter:     { default: 0.28,  min: 0, max: 1, step: 0.01 },  // grainy dissolve between colours
+  tint:        { default: 0.5,  min: 0, max: 1, step: 0.01 },  // how much accent enters
+  contrast:    { default: 0.55, min: 0, max: 1, step: 0.01 },  // how far the colours move from the background
+  calm:        { default: 0.5,  min: 0, max: 1, step: 0.01 },  // flatten the area where text sits
+  calmX:       { default: 0.25, min: 0, max: 1, step: 0.01 },  // calm area centre, 0 left .. 1 right
+  calmY:       { default: 0.7,  min: 0, max: 1, step: 0.01 },  // calm area centre, 0 top .. 1 bottom
+  grainMotion: { default: 0,    min: 0, max: 1, step: 1 },     // 1 grain moves like film, 0 still grain
+};
+
+const frag = /* glsl */ `
+float blobW(vec2 p, vec4 b, float t) {
+  vec2 c = b.xy + 0.13 * vec2(sin(t + b.w), cos(t * 0.83 + b.w * 1.7));
+  float r = length(p - c) / (b.z * (0.6 + 0.7 * u_softness));
+  // flat core, then an edge from firm (exponent 6) to soft (exponent 2)
+  return exp(-pow(r, 6.0 - 4.0 * u_softness) * 1.2);
+}
+
+// grainy dissolve in weight space: a blend weight is pushed up or down by this grain's own random
+// value, most in the middle of a transition and not at all in flat areas, so colours meet in a fine
 // stipple (the printed, sprayed edge) instead of a smooth fade
 float dissolve(float w, float z) {
   return clamp(w + z * u_dissolve * 4.0 * w * (1.0 - w), 0.0, 1.0);
@@ -1087,37 +1264,4 @@ window.fluidSimulation=function(canvas){
   if(!gl)return function(){};
   let halfFloat,linear;
   if(isGL2){gl.getExtension('EXT_color_buffer_float');linear=gl.getExtension('OES_texture_float_linear');}
-  else{halfFloat=gl.getExtension('OES_texture_half_float');linear=gl.getExtension('OES_texture_half_float_linear');}
-  if(!linear)return function(){};
-  const texType=isGL2?gl.HALF_FLOAT:halfFloat.HALF_FLOAT_OES;
-  function supported(i,f,t){const tx=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tx);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,i,4,4,0,f,t,null);const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tx,0);return gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;}
-  function fmt(i,f,t){if(!supported(i,f,t)){if(i===gl.R16F)return fmt(gl.RG16F,gl.RG,t);if(i===gl.RG16F)return fmt(gl.RGBA16F,gl.RGBA,t);return null;}return{internalFormat:i,format:f};}
-  let fRGBA,fRG,fR;
-  if(isGL2){fRGBA=fmt(gl.RGBA16F,gl.RGBA,texType);fRG=fmt(gl.RG16F,gl.RG,texType);fR=fmt(gl.R16F,gl.RED,texType);}
-  else{fRGBA=fRG=fR=fmt(gl.RGBA,gl.RGBA,texType);}
-  if(!fRGBA||!fRG||!fR)return function(){};
-  if(/Mobi|Android/i.test(navigator.userAgent))config.SHADING=false;
-  gl.clearColor(0,0,0,1);
-
-  class Prog{constructor(vs,fs){this.u={};this.p=gl.createProgram();gl.attachShader(this.p,vs);gl.attachShader(this.p,fs);gl.linkProgram(this.p);if(!gl.getProgramParameter(this.p,gl.LINK_STATUS))throw gl.getProgramInfoLog(this.p);const n=gl.getProgramParameter(this.p,gl.ACTIVE_UNIFORMS);for(let i=0;i<n;i++){const nm=gl.getActiveUniform(this.p,i).name;this.u[nm]=gl.getUniformLocation(this.p,nm);}}bind(){gl.useProgram(this.p);}}
-  function sh(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(s);return s;}
-  const F=gl.FRAGMENT_SHADER;
-  const vs=sh(gl.VERTEX_SHADER,`precision highp float;attribute vec2 aPosition;varying vec2 vUv;varying vec2 vL;varying vec2 vR;varying vec2 vT;varying vec2 vB;uniform vec2 texelSize;void main(){vUv=aPosition*0.5+0.5;vL=vUv-vec2(texelSize.x,0.0);vR=vUv+vec2(texelSize.x,0.0);vT=vUv+vec2(0.0,texelSize.y);vB=vUv-vec2(0.0,texelSize.y);gl_Position=vec4(aPosition,0.0,1.0);}`);
-  const clearS=sh(F,`precision mediump float;precision mediump sampler2D;varying highp vec2 vUv;uniform sampler2D uTexture;uniform float value;void main(){gl_FragColor=value*texture2D(uTexture,vUv);}`);
-  const colorS=sh(F,`precision mediump float;uniform vec4 color;void main(){gl_FragColor=color;}`);
-  const displayS=sh(F,`precision highp float;precision highp sampler2D;varying vec2 vUv;uniform sampler2D uTexture;void main(){vec3 C=texture2D(uTexture,vUv).rgb;float a=max(C.r,max(C.g,C.b));gl_FragColor=vec4(C,a);}`);
-  const shadeS=sh(F,`precision highp float;precision highp sampler2D;varying vec2 vUv;varying vec2 vL;varying vec2 vR;varying vec2 vT;varying vec2 vB;uniform sampler2D uTexture;uniform vec2 texelSize;void main(){vec3 L=texture2D(uTexture,vL).rgb;vec3 R=texture2D(uTexture,vR).rgb;vec3 T=texture2D(uTexture,vT).rgb;vec3 B=texture2D(uTexture,vB).rgb;vec3 C=texture2D(uTexture,vUv).rgb;float dx=length(R)-length(L);float dy=length(T)-length(B);vec3 n=normalize(vec3(dx,dy,length(texelSize)));vec3 l=vec3(0.0,0.0,1.0);float diffuse=clamp(dot(n,l)+0.7,0.7,1.0);C.rgb*=diffuse;float a=max(C.r,max(C.g,C.b));gl_FragColor=vec4(C,a);}`);
-  const splatS=sh(F,`precision highp float;precision highp sampler2D;varying vec2 vUv;uniform sampler2D uTarget;uniform float aspectRatio;uniform vec3 color;uniform vec2 point;uniform float radius;void main(){vec2 p=vUv-point.xy;p.x*=aspectRatio;vec3 splat=exp(-dot(p,p)/radius)*color;vec3 base=texture2D(uTarget,vUv).xyz;gl_FragColor=vec4(base+splat,1.0);}`);
-  const advS=sh(F,`precision highp float;precision highp sampler2D;varying vec2 vUv;uniform sampler2D uVelocity;uniform sampler2D uSource;uniform vec2 texelSize;uniform float dt;uniform float dissipation;void main(){vec2 coord=vUv-dt*texture2D(uVelocity,vUv).xy*texelSize;gl_FragColor=dissipation*texture2D(uSource,coord);gl_FragColor.a=1.0;}`);
-  const divS=sh(F,`precision mediump float;precision mediump sampler2D;varying highp vec2 vUv;varying highp vec2 vL;varying highp vec2 vR;varying highp vec2 vT;varying highp vec2 vB;uniform sampler2D uVelocity;void main(){float L=texture2D(uVelocity,vL).x;float R=texture2D(uVelocity,vR).x;float T=texture2D(uVelocity,vT).y;float B=texture2D(uVelocity,vB).y;vec2 C=texture2D(uVelocity,vUv).xy;if(vL.x<0.0){L=-C.x;}if(vR.x>1.0){R=-C.x;}if(vT.y>1.0){T=-C.y;}if(vB.y<0.0){B=-C.y;}float div=0.5*(R-L+T-B);gl_FragColor=vec4(div,0.0,0.0,1.0);}`);
-  const curlS=sh(F,`precision mediump float;precision mediump sampler2D;varying highp vec2 vUv;varying highp vec2 vL;varying highp vec2 vR;varying highp vec2 vT;varying highp vec2 vB;uniform sampler2D uVelocity;void main(){float L=texture2D(uVelocity,vL).y;float R=texture2D(uVelocity,vR).y;float T=texture2D(uVelocity,vT).x;float B=texture2D(uVelocity,vB).x;float vorticity=R-L-T+B;gl_FragColor=vec4(0.5*vorticity,0.0,0.0,1.0);}`);
-  const vortS=sh(F,`precision highp float;precision highp sampler2D;varying vec2 vUv;varying vec2 vL;varying vec2 vR;varying vec2 vT;varying vec2 vB;uniform sampler2D uVelocity;uniform sampler2D uCurl;uniform float curl;uniform float dt;void main(){float L=texture2D(uCurl,vL).x;float R=texture2D(uCurl,vR).x;float T=texture2D(uCurl,vT).x;float B=texture2D(uCurl,vB).x;float C=texture2D(uCurl,vUv).x;vec2 force=0.5*vec2(abs(T)-abs(B),abs(R)-abs(L));force/=length(force)+0.0001;force*=curl*C;force.y*=-1.0;vec2 vel=texture2D(uVelocity,vUv).xy;gl_FragColor=vec4(vel+force*dt,0.0,1.0);}`);
-  const presS=sh(F,`precision mediump float;precision mediump sampler2D;varying highp vec2 vUv;varying highp vec2 vL;varying highp vec2 vR;varying highp vec2 vT;varying highp vec2 vB;uniform sampler2D uPressure;uniform sampler2D uDivergence;void main(){float L=texture2D(uPressure,vL).x;float R=texture2D(uPressure,vR).x;float T=texture2D(uPressure,vT).x;float B=texture2D(uPressure,vB).x;float divergence=texture2D(uDivergence,vUv).x;float pressure=(L+R+B+T-divergence)*0.25;gl_FragColor=vec4(pressure,0.0,0.0,1.0);}`);
-  const gradS=sh(F,`precision mediump float;precision mediump sampler2D;varying highp vec2 vUv;varying highp vec2 vL;varying highp vec2 vR;varying highp vec2 vT;varying highp vec2 vB;uniform sampler2D uPressure;uniform sampler2D uVelocity;void main(){float L=texture2D(uPressure,vL).x;float R=texture2D(uPressure,vR).x;float T=texture2D(uPressure,vT).x;float B=texture2D(uPressure,vB).x;vec2 velocity=texture2D(uVelocity,vUv).xy;velocity.xy-=vec2(R-L,T-B);gl_FragColor=vec4(velocity,0.0,1.0);}`);
-
-  const blit=(()=>{gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,-1,1,1,1,1,-1]),gl.STATIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array([0,1,2,0,2,3]),gl.STATIC_DRAW);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.enableVertexAttribArray(0);return d=>{gl.bindFramebuffer(gl.FRAMEBUFFER,d);gl.drawElements(gl.TRIANGLES,6,gl.UNSIGNED_SHORT,0);};})();
-  let simW,simH,dyeW,dyeH,density,velocity,divergence,curl,pressure;
-  const clearP=new Prog(vs,clearS),colorP=new Prog(vs,colorS),displayP=new Prog(vs,displayS),shadeP=new Prog(vs,shadeS),splatP=new Prog(vs,splatS),advP=new Prog(vs,advS),divP=new Prog(vs,divS),curlP=new Prog(vs,curlS),vortP=new Prog(vs,vortS),presP=new Prog(vs,presS),gradP=new Prog(vs,gradS);
-
-  function getRes(r){let a=gl.drawingBufferWidth/gl.drawingBufferHeight;if(a<1)a=1/a;const max=Math.round(r*a),min=Math.round(r);return gl.drawingBufferWidth>gl.drawingBufferHeight?{width:max,height:min}:{width:min,height:max};}
-  function createFBO(w,h,i,f,t,p){gl.activeTexture(gl.TEXTURE0);const tx=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tx);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,p);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,p);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,i,w,h,0,f,t,null);const fbo=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.framebufferTexture
+  else{halfFloat=gl.getExtension('OES_texture_half_float')
