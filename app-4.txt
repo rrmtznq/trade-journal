@@ -1,0 +1,1241 @@
+68bu; x ^= x >> 16; return x; }
+// integer hash of a lattice point (p is floored), 0..1
+float fx_hash(vec2 p) {
+  uvec2 q = uvec2(ivec2(floor(p)) + ivec2(8192));
+  return float(fx_u32(q.x + fx_u32(q.y + fx_u32(uint(u_seed) + 1u)))) * (1.0 / 4294967295.0);
+}
+#else
+#define fxColor gl_FragColor
+#define texture texture2D
+// float-only scramble (no sine, so no streaks on GPUs with coarse sin); repeats every 1024 cells
+float fx_hash(vec2 p) {
+  p = mod(floor(p), 1024.0);
+  vec3 q = fract(vec3(p.x, p.y, p.x + p.y) * vec3(0.1031, 0.11369, 0.13787) + fract(u_seed * 0.00731));
+  q += dot(q, q.yzx + 31.32);
+  return fract((q.x + q.y) * q.z);
+}
+#endif
+const float FX_TAU = 6.28318530718;
+vec2 fx_hash2(vec2 p) { return vec2(fx_hash(p), fx_hash(p + vec2(37.0, 91.0))); }
+// value noise, 0..1
+float fx_vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = fx_hash(i), b = fx_hash(i + vec2(1.0, 0.0)), c = fx_hash(i + vec2(0.0, 1.0)), d = fx_hash(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+// gradient noise, about -0.7..0.7, smooth (quintic)
+vec2 fx_grad(vec2 i) { float a = fx_hash(i) * FX_TAU; return vec2(cos(a), sin(a)); }
+float fx_noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  float a = dot(fx_grad(i), f);
+  float b = dot(fx_grad(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0));
+  float c = dot(fx_grad(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0));
+  float d = dot(fx_grad(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+// three octaves of gradient noise, about -0.8..0.8
+float fx_fbm(vec2 p) {
+  float s = fx_noise(p);
+  p = mat2(1.6, 1.2, -1.2, 1.6) * p + 11.3;
+  s += 0.5 * fx_noise(p);
+  p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.7;
+  s += 0.25 * fx_noise(p);
+  return s / 1.2;
+}
+// interleaved gradient noise of a pixel, 0..1 (cheap, blue-ish)
+float fx_ign(vec2 px) { return fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715)))); }
+// film grain for this pixel, triangular -1..1; frame changes the pattern
+float fx_grain(vec2 px, float frame) {
+  vec2 o = vec2(frame * 41.0, frame * 73.0);
+  return fx_hash(px + o) + fx_hash(px + o + vec2(1913.0, 2741.0)) - 1.0;
+}
+// ordered dither threshold of an 8x8 Bayer matrix, 0..1 (px in cells)
+float fx_bayer2(vec2 a) { a = floor(a); return fract(a.x * 0.5 + a.y * a.y * 0.75); }
+float fx_bayer4(vec2 a) { return fx_bayer2(0.5 * a) * 0.25 + fx_bayer2(a); }
+float fx_bayer(vec2 a) { return fx_bayer4(0.5 * a) * 0.25 + fx_bayer2(a); }
+// colour spaces: sRGB <-> linear <-> OKLab
+vec3 fx_lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+vec3 fx_srgb(vec3 c) { c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+vec3 fx_oklab(vec3 srgb) {
+  vec3 c = fx_lin(srgb);
+  vec3 lms = vec3(dot(c, vec3(0.4122214708, 0.5363325363, 0.0514459929)),
+                  dot(c, vec3(0.2119034982, 0.6806995451, 0.1073969566)),
+                  dot(c, vec3(0.0883024619, 0.2817188376, 0.6299787005)));
+  lms = pow(max(lms, vec3(0.0)), vec3(1.0 / 3.0));
+  return vec3(dot(lms, vec3(0.2104542553, 0.7936177850, -0.0040720468)),
+              dot(lms, vec3(1.9779984951, -2.4285922050, 0.4505937099)),
+              dot(lms, vec3(0.0259040371, 0.7827717662, -0.8086757660)));
+}
+vec3 fx_rgb(vec3 lab) {
+  vec3 lms = vec3(lab.x + 0.3963377774 * lab.y + 0.2158037573 * lab.z,
+                  lab.x - 0.1055613458 * lab.y - 0.0638541728 * lab.z,
+                  lab.x - 0.0894841775 * lab.y - 1.2914855480 * lab.z);
+  lms = lms * lms * lms;
+  vec3 c = vec3(dot(lms, vec3(4.0767416621, -3.3077115913, 0.2309699292)),
+                dot(lms, vec3(-1.2684380046, 2.6097574011, -0.3413193965)),
+                dot(lms, vec3(-0.0041960863, -0.7034186147, 1.7076147010)));
+  return fx_srgb(c);
+}
+// perceptual mix of two sRGB colours
+vec3 fx_mix(vec3 a, vec3 b, float t) { return fx_rgb(mix(fx_oklab(a), fx_oklab(b), t)); }
+// add triangular dither of one 8-bit step: removes banding from smooth gradients
+vec3 fx_dither(vec3 c) {
+  float n = fx_hash(gl_FragCoord.xy + vec2(3.0, 7.0)) + fx_ign(gl_FragCoord.xy) - 1.0;
+  return c + n / 255.0;
+}
+// 0..1 coordinates, y down (CSS-like), and centred coordinates scaled by height
+vec2 fx_uv() { return vec2(gl_FragCoord.x / u_res.x, 1.0 - gl_FragCoord.y / u_res.y); }
+vec2 fx_p() { return (gl_FragCoord.xy - 0.5 * u_res) / u_res.y; }
+// soft calm area: 1 at 'at' (uv, y down), 0 beyond radius r (in height units)
+float fx_calm(vec2 uv, vec2 at, float r) {
+  vec2 d = (uv - at) * vec2(u_res.x / u_res.y, 1.0);
+  return 1.0 - smoothstep(r * 0.35, r, length(d));
+}
+`;
+
+function glslType(v) {
+  if (typeof v === 'number' || typeof v === 'boolean') return 'float';
+  const n = v && v.length;
+  if (n >= 1 && n <= 4) return ['float', 'vec2', 'vec3', 'vec4'][n - 1];
+  throw new Error('fx: uniform values must be numbers or arrays of 2 to 4 numbers');
+}
+
+const VERT2 = '#version 300 es\nin vec2 a_pos;\nvoid main() { gl_Position = vec4(a_pos, 0.0, 1.0); }';
+const VERT1 = 'attribute vec2 a_pos;\nvoid main() { gl_Position = vec4(a_pos, 0.0, 1.0); }';
+const BASE_UNIFORMS = ['u_time', 'u_res', 'u_seed', 'u_dpr', 'u_mouse', 'u_c0', 'u_c1', 'u_c2', 'u_c3', 'u_c4', 'u_c5'];
+const PALETTE_KEYS = ['bg', 'surface', 'ink', 'muted', 'accent', 'accentInk'];
+
+function head(gl2, paramKeys, custom) {
+  let s = gl2 ? '#version 300 es\n' : '';
+  s += '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n';
+  s += 'uniform float u_time;\nuniform vec2 u_res;\nuniform float u_seed;\nuniform float u_dpr;\nuniform vec3 u_mouse;\n';
+  s += 'uniform vec3 u_c0, u_c1, u_c2, u_c3, u_c4, u_c5;\n';
+  for (const k of paramKeys) s += `uniform float u_${k};\n`;
+  for (const [k, v] of Object.entries(custom)) s += `uniform ${glslType(v)} ${k};\n`;
+  return s;
+}
+
+function compile(gl, type, src, label) {
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, src);
+  gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) {
+    const log = gl.getShaderInfoLog(sh);
+    gl.deleteShader(sh);
+    throw new Error(`fx: ${label} shader did not compile\n${log}`);
+  }
+  return sh;
+}
+
+// true when this browser can make a WebGL context at all (checked once, the probe context is freed)
+let webglProbe = null;
+function HAS_WEBGL() {
+  if (webglProbe == null) {
+    webglProbe = false;
+    try {
+      const g = window.WebGLRenderingContext && (document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl'));
+      if (g) { webglProbe = true; g.getExtension('WEBGL_lose_context')?.loseContext(); }
+    } catch (_) { /* no WebGL */ }
+  }
+  return webglProbe;
+}
+
+// The page's one count of live WebGL contexts, window.__tpGl, at most window.__tpGlMax (default 4: the house rule, a laptop's
+// integrated GPU). scenes/lib.js glBudget, fx.js (every effect, and fx.glBudget for the ones that make their own),
+// print3d.js's pool and liquid-hover all count in it, so a scene, an object, a ground and a moment never add up to
+// more than the cap. A gallery or lab that shows many at once sets window.__tpGlMax before the scripts load.
+const tpHeld = () => (typeof window !== 'undefined' && window.__tpGl) || 0;
+const tpMax = () => (typeof window !== 'undefined' && window.__tpGlMax) || 4;
+const tpAdd = n => { if (typeof window !== 'undefined') window.__tpGl = Math.max(0, tpHeld() + n); };
+class LiveSet extends Set {
+  add(x) { if (!this.has(x)) tpAdd(1); return super.add(x); }
+  delete(x) { const r = super.delete(x); if (r) tpAdd(-1); return r; }
+  clear() { tpAdd(-this.size); super.clear(); }
+}
+const liveGL = new LiveSet();
+// the contexts effects may hold now: config.maxLive, less what the page's other users (a scene, an object, a moment) hold
+const glCap = () => Math.min(config.maxLive, tpMax() - Math.max(0, tpHeld() - liveGL.size));
+// room: contexts about to be made. Freeing idle ones before a new context is made keeps the page under
+// the browser's own limit (about 16), which otherwise drops the oldest context with a console warning.
+function enforceBudget(self, room = 0) {
+  if (liveGL.size + room <= glCap()) return;
+  const idle = [...liveGL].filter(i => i !== self && !i.visible).sort((a, b) => a.seen - b.seen);
+  for (const i of idle) {
+    if (liveGL.size + room <= glCap()) break;
+    i.release();
+  }
+}
+
+/**
+  For an effect that makes its own WebGL context (not through fx.shader): call this just before
+  creating it, so the context counts in the page's budget. holder = { seen, visible, release() }:
+  keep `seen` at performance.now() while drawing; release() frees the context when the budget needs
+  room and the holder is off screen. Returns done(), to call once the context is gone.
+*/
+function glBudget(holder) {
+  enforceBudget(holder, 1);
+  liveGL.add(holder);
+  return () => liveGL.delete(holder);
+}
+
+// returns true when it set the element's background colour itself
+function prepareHost(el, palette) {
+  const cs = getComputedStyle(el);
+  if (cs.position === 'static') el.style.position = 'relative';
+  if (cs.isolation !== 'isolate') el.style.isolation = 'isolate';
+  const bg = cs.backgroundColor;
+  if (el.dataset.fxOwnBg || !bg || bg === 'transparent' || /rgba\(.*,\s*0\)$/.test(bg)) {
+    el.style.backgroundColor = palette.bg;
+    el.dataset.fxOwnBg = '1';
+    return true;
+  }
+  return false;
+}
+
+/**
+  Mount a full-screen fragment shader on el.
+  spec = {
+    frag,              GLSL body (no version, precision or uniform lines; write fxColor)
+    schema, params,    the effect's params schema and the given values (u_<name> floats)
+    palette, seed,
+    uniforms(ctx),     optional: extra uniforms { u_name: number | [2..4 numbers] }, recomputed on
+                       set(), resize and palette change; ctx = { params, palette, seed, rng, dpr,
+                       width, height, kind, color }
+    fallback(ctx),     optional: CSS background used when WebGL is missing
+    still,             seconds used for the reduced-motion still frame (default 3)
+    fps,               frame cap (default 60)
+    maxDpr,            DPR cap (default config.maxDpr)
+    crisp,             true: never scale the canvas (pixel-exact effects), CSS pixelated upscaling
+    pointer,           true: track the pointer into u_mouse (xy canvas px, y up; z 0..1 hover)
+    alpha,             true: transparent canvas (premultiplied output)
+  }
+  Returns { destroy, pause, resume, set(params), setPalette(p), redraw, canvas, info }.
+*/
+function shader(el, spec) {
+  if (!HAS_DOM) throw new Error('fx.shader needs a browser');
+  const schema = spec.schema || {};
+  const paramKeys = Object.keys(schema);
+  let params = resolveParams(schema, spec.params);
+  let palette = normalizePalette(spec.palette);
+  const seed = hashSeed(spec.seed ?? 1);
+  const crisp = !!spec.crisp;
+  const maxDpr = spec.maxDpr ?? config.maxDpr;
+  // released: no WebGL context right now (before the element is first seen, or freed by the budget)
+  let canvas = null, gl = null, gl2 = false, prog = null, buf = null, locs = {}, lost = false, released = true;
+  let width = 0, height = 0, dpr = 1, scale = 1, dirty = true, shown = false, fallbackOn = false;
+  let custom = {};
+  const mouse = [0, 0, 0], mouseTarget = [0, 0, 0];
+  const perf = { n: 0, sum: 0, warm: 0 };
+
+  const ownBg = prepareHost(el, palette);
+  const ctx = () => ({ params, palette, seed, rng: rng(seed), dpr: dpr * (crisp ? 1 : scale), width, height, kind: paletteKind(palette), color });
+  const computeCustom = () => { custom = spec.uniforms ? spec.uniforms(ctx()) || {} : {}; dirty = true; };
+  computeCustom();
+  const customKeys = Object.keys(custom);
+
+  function useFallback(reason) {
+    fallbackOn = true;
+    const css = spec.fallback ? spec.fallback(ctx()) : fallbackCSS(palette);
+    el.style.background = css;
+    el.dataset.fxFallback = reason;
+    // the fallback is still CSS: stop the frame loop (init, set and fit run only after lc exists)
+    lc.sync();
+  }
+
+  function teardown() {
+    liveGL.delete(inst);
+    if (gl && !gl.isContextLost()) {
+      try {
+        if (prog) gl.deleteProgram(prog);
+        if (buf) gl.deleteBuffer(buf);
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+      } catch (_) { /* ignore */ }
+    }
+    if (canvas) canvas.remove();
+    canvas = gl = prog = buf = null;
+    locs = {};
+    shown = false;
+  }
+
+  function init() {
+    if (fallbackOn) return;
+    if (config.forceFallback) return useFallback('forced');
+    enforceBudget(inst, 1);
+    if (liveGL.size + 1 > glCap()) return useFallback('gl-budget');   // the page already holds its WebGL contexts: the CSS fallback
+    canvas = document.createElement('canvas');
+    canvas.className = 'fx-canvas';
+    canvas.setAttribute('aria-hidden', 'true');
+    Object.assign(canvas.style, {
+      position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', zIndex: '-1',
+      pointerEvents: 'none', opacity: '0', transition: 'opacity .5s ease', borderRadius: 'inherit',
+      imageRendering: crisp ? 'pixelated' : 'auto',
+    });
+    const attrs = { alpha: !!spec.alpha, antialias: false, depth: false, stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'default' };
+    gl = config.forceWebGL1 ? null : canvas.getContext('webgl2', attrs);
+    gl2 = !!gl;
+    if (!gl) gl = canvas.getContext('webgl', attrs) || canvas.getContext('experimental-webgl', attrs);
+    if (!gl) { canvas = null; return useFallback('no-webgl'); }
+    try {
+      const fs = head(gl2, paramKeys, custom) + GLSL_LIB + '\n#line 1\n' + spec.frag;
+      const v = compile(gl, gl.VERTEX_SHADER, gl2 ? VERT2 : VERT1, 'vertex');
+      const f = compile(gl, gl.FRAGMENT_SHADER, fs, 'fragment');
+      prog = gl.createProgram();
+      gl.attachShader(prog, v);
+      gl.attachShader(prog, f);
+      gl.bindAttribLocation(prog, 0, 'a_pos');
+      gl.linkProgram(prog);
+      gl.deleteShader(v);
+      gl.deleteShader(f);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('fx: link failed\n' + gl.getProgramInfoLog(prog));
+    } catch (err) {
+      console.error(err.message);
+      teardown();
+      return useFallback('shader-error');
+    }
+    buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    for (const n of [...BASE_UNIFORMS, ...paramKeys.map(k => 'u_' + k), ...customKeys]) locs[n] = gl.getUniformLocation(prog, n);
+    // a lost context (driver reset, or the browser's context limit) gets a fresh canvas when seen again
+    const mine = canvas;
+    canvas.addEventListener('webglcontextlost', e => {
+      e.preventDefault();
+      if (canvas !== mine) return;
+      lost = true;
+      setTimeout(() => {
+        if (canvas !== mine) return;
+        teardown();
+        released = true;
+        lost = false;
+        if (lc.visible) { init(); fit(true); }
+      }, 60);
+    });
+    el.insertBefore(canvas, el.firstChild);
+    lost = false;
+    released = false;
+    dirty = true;
+    liveGL.add(inst);
+    enforceBudget(inst);
+  }
+
+  function setU(name, v) {
+    const l = locs[name];
+    if (!l) return;
+    if (typeof v === 'number' || typeof v === 'boolean') gl.uniform1f(l, +v);
+    else if (v.length === 2) gl.uniform2f(l, v[0], v[1]);
+    else if (v.length === 3) gl.uniform3f(l, v[0], v[1], v[2]);
+    else if (v.length === 4) gl.uniform4f(l, v[0], v[1], v[2], v[3]);
+  }
+
+  function draw(t, dt) {
+    if (fallbackOn) return;
+    if (released) { if (!lc.visible) return; init(); fit(false); }
+    if (!gl || lost || !prog) return;
+    inst.seen = performance.now();
+    if (spec.pointer && dt > 0) {
+      const k = 1 - Math.exp(-dt * 7);
+      for (let i = 0; i < 3; i++) mouse[i] += (mouseTarget[i] - mouse[i]) * k;
+    }
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.useProgram(prog);
+    if (dirty) {
+      PALETTE_KEYS.forEach((k, i) => setU('u_c' + i, color.vec3(palette[k])));
+      for (const k of paramKeys) setU('u_' + k, params[k]);
+      for (const k of customKeys) if (custom[k] != null) setU(k, custom[k]);
+      setU('u_seed', seed);
+      dirty = false;
+    }
+    setU('u_time', t);
+    setU('u_res', [canvas.width, canvas.height]);
+    setU('u_dpr', dpr * (crisp ? 1 : scale));
+    setU('u_mouse', [mouse[0] * canvas.width, (1 - mouse[1]) * canvas.height, mouse[2]]);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (!shown) { shown = true; canvas.style.opacity = '1'; }
+    if (config.adaptive && !crisp && dt > 0 && lc.running) adapt(dt);
+  }
+
+  function adapt(dt) {
+    if (perf.warm < 60) { perf.warm++; return; }
+    perf.n++;
+    perf.sum += dt;
+    if (perf.n < 90) return;
+    const avg = perf.sum / perf.n;
+    perf.n = perf.sum = 0;
+    // dt is the gap between draws, so a capped effect (fps 30: about 33 ms on an idle GPU) is slow only
+    // when that gap clearly exceeds its own frame interval
+    const slow = Math.max(1 / 42, 1.4 / Math.min(60, Math.max(1, spec.fps ?? 60)));
+    if (avg > slow && scale > 0.55) { scale = Math.max(0.5, scale * 0.82); fit(false); }
+  }
+
+  function fit(redraw) {
+    if (fallbackOn) {
+      // a fallback drawn in px (an orb, a ring) is rebuilt when the element changes size
+      const fw = el.clientWidth, fh = el.clientHeight;
+      if (fw !== width || fh !== height) { width = fw; height = fh; useFallback(el.dataset.fxFallback || 'fallback'); }
+      return;
+    }
+    if (!canvas) return;
+    const w = el.clientWidth, h = el.clientHeight;
+    width = w; height = h;
+    dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+    const s = crisp ? 1 : scale;
+    const W = Math.max(1, Math.round(w * dpr * s)), H = Math.max(1, Math.round(h * dpr * s));
+    if (canvas.width !== W || canvas.height !== H) {
+      canvas.width = W;
+      canvas.height = H;
+      if (spec.uniforms) computeCustom();
+      dirty = true;
+    }
+    if (redraw !== false) lc.redraw();
+  }
+
+  const onMove = e => {
+    const r = el.getBoundingClientRect();
+    mouseTarget[0] = clamp((e.clientX - r.left) / r.width, 0, 1);
+    mouseTarget[1] = clamp((e.clientY - r.top) / r.height, 0, 1);
+    mouseTarget[2] = 1;
+    if (mouse[2] === 0) { mouse[0] = mouseTarget[0]; mouse[1] = mouseTarget[1]; }
+  };
+  const onLeave = () => { mouseTarget[2] = 0; };
+
+  const inst = {
+    seen: 0,
+    get visible() { return lc.visible; },
+    release() { if (canvas && !released) { teardown(); released = true; } },
+  };
+
+  const lc = lifecycle(el, {
+    draw,
+    still: spec.still ?? 3,
+    fps: spec.fps ?? 60,
+    idle: () => fallbackOn,
+    onShow() { inst.seen = performance.now(); if (released && !fallbackOn) { init(); fit(false); } },
+  });
+
+  // the context is created when the element first comes near the viewport (lazy), so pages with many
+  // effects never hold more contexts than they show; without WebGL the fallback applies at once
+  if (config.forceFallback || !HAS_WEBGL()) init();
+  const ro = new ResizeObserver(() => fit(true));
+  ro.observe(el);
+  fit(false);
+  if (spec.pointer) {
+    el.addEventListener('pointermove', onMove, { passive: true });
+    el.addEventListener('pointerleave', onLeave, { passive: true });
+  }
+
+  return {
+    pause: () => lc.pause(),
+    resume: () => lc.resume(),
+    redraw: () => lc.redraw(),
+    set(next) {
+      params = resolveParams(schema, { ...params, ...next });
+      computeCustom();
+      if (fallbackOn) useFallback(el.dataset.fxFallback || 'fallback');
+      lc.redraw();
+      return params;
+    },
+    setPalette(p) {
+      palette = normalizePalette(p);
+      if (ownBg) el.style.backgroundColor = palette.bg;
+      computeCustom();
+      if (fallbackOn) useFallback(el.dataset.fxFallback || 'fallback');
+      lc.redraw();
+    },
+    destroy() {
+      lc.destroy();
+      ro.disconnect();
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerleave', onLeave);
+      teardown();
+      if (fallbackOn) { el.style.background = ''; delete el.dataset.fxFallback; }
+      if (ownBg) el.style.backgroundColor = palette.bg;
+    },
+    get canvas() { return canvas; },
+    get info() { return { webgl: gl ? (gl2 ? 2 : 1) : 0, fallback: fallbackOn ? el.dataset.fxFallback : null, scale, dpr, size: canvas ? [canvas.width, canvas.height] : null, running: lc.running }; },
+  };
+}
+
+/* ------------------------------------------------------------------ registry and mounting */
+
+const registry = new Map();
+const loading = new Map();
+
+function register(effect) {
+  if (!effect || !effect.id || typeof effect.mount !== 'function') throw new Error('fx: an effect needs id and mount()');
+  registry.set(effect.id, effect);
+  return effect;
+}
+
+/** import <base>/<id>/effect.js once */
+function load(id) {
+  if (registry.has(id)) return Promise.resolve(registry.get(id));
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) return Promise.reject(new Error(`fx: bad effect id "${id}"`));
+  if (!loading.has(id)) {
+    const base = config.base || location.href;
+    loading.set(id, import(new URL(`${id}/effect.js`, base).href).then(m => register(m.default)));
+  }
+  return loading.get(id);
+}
+
+/**
+  Mount one effect on el. effect is an id or an effect object.
+  Returns a controller: { id, el, seed, params, palette, destroy, pause, resume, set(params), setPalette(p), info }
+*/
+async function mount(el, effect, { palette, params, seed } = {}) {
+  const e = typeof effect === 'string' ? await load(effect) : effect;
+  if (el.__fx) el.__fx.destroy();
+  const pal = normalizePalette(palette || readPalette(el));
+  const s = seed == null || seed === '' ? Math.floor(Math.random() * 10000) : seed;
+  const p = resolveParams(e.params, compose(e, params, s));
+  const c = e.mount(el, { palette: pal, params: p, seed: s });
+  const api = {
+    id: e.id, effect: e, el, seed: s, params: p, palette: pal,
+    pause: () => c.pause(),
+    resume: () => c.resume(),
+    destroy() { c.destroy(); if (el.__fx === api) delete el.__fx; el.removeAttribute('data-fx-mounted'); },
+    set(next) {
+      if (c.set) { api.params = c.set(resolveParams(e.params, { ...api.params, ...next })) || resolveParams(e.params, { ...api.params, ...next }); return api; }
+      return mount(el, e, { palette: api.palette, params: { ...api.params, ...next }, seed: s });
+    },
+    setPalette(next) {
+      const np = normalizePalette({ ...api.palette, ...next });
+      if (c.setPalette) { c.setPalette(np); api.palette = np; return api; }
+      return mount(el, e, { palette: np, params: api.params, seed: s });
+    },
+    get info() { return c.info || null; },
+  };
+  el.__fx = api;
+  el.setAttribute('data-fx-mounted', e.id);
+  return api;
+}
+
+function parseJSON(s) {
+  if (!s) return null;
+  try { return JSON.parse(s); } catch (_) { console.warn('fx: bad JSON in data attribute', s); return null; }
+}
+
+/**
+  Mount every [data-fx] element under root. palette: a palette object for all of them; when left
+  out, each element reads its own CSS custom properties (--bg/--paper, --surface, --ink, --muted,
+  --accent, --accent-ink). data-fx-palette='{"accent":"#..."}' overrides single colours.
+*/
+async function mountAll(root, palette) {
+  if (!HAS_DOM) return [];
+  root = root || document;
+  const els = [...root.querySelectorAll('[data-fx]')];
+  if (root.matches && root.matches('[data-fx]')) els.unshift(root);
+  return Promise.all(els.filter(el => !el.__fx).map(el => {
+    let pal = palette ? normalizePalette(palette) : readPalette(el);
+    const over = parseJSON(el.dataset.fxPalette);
+    if (over) pal = normalizePalette({ ...pal, ...over });
+    return mount(el, el.dataset.fx, { palette: pal, params: parseJSON(el.dataset.fxParams), seed: el.dataset.fxSeed })
+      .catch(err => { console.warn(`fx: ${el.dataset.fx}:`, err); return null; });
+  }));
+}
+
+function unmountAll(root) {
+  if (!HAS_DOM) return;
+  for (const el of (root || document).querySelectorAll('[data-fx-mounted]')) el.__fx?.destroy();
+}
+
+/** the controller mounted on el, if any */
+const get = el => el.__fx || null;
+
+// <script type="module" src=".../fx.js" data-fx-auto><\/script> mounts every [data-fx] on load
+if (HAS_DOM && document.querySelector('script[data-fx-auto]')) {
+  const go = () => mountAll(document);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go, { once: true });
+  else go();
+}
+
+const fx = {
+  VERSION, config, color, normalizePalette, paletteKind, readPalette, hashSeed, rng, resolveParams, compose,
+  grainCSS, fallbackCSS, lifecycle, setClock, GLSL_LIB, shader, glBudget, register, load, mount, mountAll, unmountAll, get,
+};
+
+
+const makeRng=rng;
+const FX={register,mount,mountAll,unmountAll,get,color,config};
+try{register((()=>{
+// aurora-curtains: curtains of light of a finite length hang in a night sky. Each folds in S-curves, so
+// light gathers in bright creases; it is brightest at the hem, glows a little below it and fades upward
+// in long rays, and the sky around it is lit faintly. Two palette hues, mixed in as light.
+// On a light palette (not what it is made for) it turns into soft veils of the accent on the page ground.
+
+const params = {
+  speed:     { default: 0.05, min: 0,    max: 0.3,  step: 0.01 }, // sway speed
+  bands:     { default: 3,    min: 1,    max: 4,    step: 1 },    // curtains
+  height:    { default: 0.66, min: 0.3,  max: 0.85, step: 0.01 }, // where the lowest hem hangs, 0 top .. 1 bottom
+  rayDetail: { default: 0.6,  min: 0,    max: 1,    step: 0.01 }, // fine vertical rays inside the curtains
+  waviness:  { default: 0.55, min: 0,    max: 1,    step: 0.01 }, // how deeply the curtains fold
+  intensity: { default: 1.3,  min: 0,    max: 2,    step: 0.01 }, // brightness of the light
+  stars:     { default: 0.25, min: 0,    max: 1,    step: 0.01 }, // a few still stars, 0 for none
+  calm:      { default: 0.6,  min: 0,    max: 1,    step: 0.01 }, // keep the text area dark
+  calmX:     { default: 0.3,  min: 0,    max: 1,    step: 0.01 },
+  calmY:     { default: 0.78, min: 0,    max: 1,    step: 0.01 },
+};
+
+const frag = /* glsl */ `
+// one curtain. x, y in height units (y down). a = (centre x, half length, hem height, reach),
+// b = (fold depth, fold frequency, phase, gain). Returns its light; up is 0 at the hem .. 1 high up.
+float curtain(float x, float y, float t, vec4 a, vec4 b, float fi, out float up, out float halo) {
+  up = 0.0;
+  halo = 0.0;
+  float dx = x - a.x;
+  float ends = smoothstep(a.y, a.y * 0.4, abs(dx));          // a finite curtain, fading out at both ends
+  if (ends <= 0.0) return 0.0;
+  float sway = t * (0.5 + 0.15 * fi);
+  // folds: the curtain's own coordinate u runs back on itself where it folds, and light gathers there
+  float fd = b.x * u_waviness * 1.8;
+  float ph = b.y * dx + b.z + sway * 0.7 + 0.8 * sin(dx * b.y * 0.37 + b.z);
+  float u = dx + fd * sin(ph) + 0.04 * fx_noise(vec2(dx * 2.0 + sway * 0.3, fi * 3.1));
+  float du = abs(1.0 + fd * b.y * cos(ph));
+  // the hem swings in S-curves (a skewed wave, steep where the curtain turns toward us) and wanders in
+  // height along the curtain; where it turns we see the curtain edge-on, so it is brighter there
+  float sp = ph * 0.9 + 0.6;
+  float sw = sin(sp + 0.45 * sin(sp));
+  float hem = a.z + 0.12 * fx_noise(vec2(x * 0.5 + fi * 4.7, sway * 0.12)) + 0.095 * u_waviness * sw + 0.014 * fx_noise(vec2(u * 9.0 + sway, fi * 5.0 + 2.0));
+  float turn = abs(cos(sp + 0.45 * sin(sp)));
+  float crease = min(2.6, 1.3 / (0.3 + du)) * (0.75 + 0.9 * turn * turn * turn);
+  float d = hem - y;                                         // > 0 above the hem
+  // where the curtain is lit, and how high the light reaches there
+  float lv = fx_noise(vec2(u * 1.2 - t * 0.25, 9.0 + fi * 3.3));
+  float reach = a.w * (0.55 + 0.9 * smoothstep(-0.45, 0.45, lv));
+  // a bright band just above the hem and a long faint tail of rays above it
+  float above = 0.62 * exp(-max(d, 0.0) / (0.05 + 0.2 * reach)) + 0.38 * exp(-max(d, 0.0) / reach);
+  // below the hem: a short soft fall, then a faint scattered glow, so the hem is no silhouette edge
+  float below = 0.84 * exp(min(d, 0.0) / 0.035) + 0.16 * exp(min(d, 0.0) / 0.22);
+  // rays: fine and long, carried by the folds
+  float r = 0.65 * fx_noise(vec2(u * 26.0 + sway, y * 0.6 + fi * 7.0)) + 0.35 * fx_noise(vec2(u * 63.0 - sway, y * 1.1 + fi * 3.0));
+  float rays = mix(1.0, clamp(0.8 + 1.6 * r, 0.05, 1.9), u_rayDetail * (0.55 + 0.45 * smoothstep(0.0, 0.25, d)));
+  float lit = 0.3 + 0.7 * smoothstep(-0.35, 0.35, lv + 0.15);
+  float line = 0.55 * exp(-abs(d) * 50.0);
+  up = clamp(d / (reach * 2.4), 0.0, 1.0);
+  halo = exp(-abs(d - 0.02) / 0.22) * ends * lit;
+  return (above * (d > 0.0 ? rays : 1.0) + line) * below * crease * lit * ends * b.w;
+}
+
+#define CURTAIN(A, B, FI) { float up_, hl_; float c_ = curtain(x, y, t, A, B, FI, up_, hl_); tint += mix(u_hem, u_top, clamp(up_ * 1.15 + FI * 0.12, 0.0, 1.0)) * c_; cover += c_; halo += hl_ * (1.0 - 0.2 * FI); }
+
+void main() {
+  vec2 uv = fx_uv();
+  float asp = u_res.x / u_res.y;
+  float x = (uv.x - 0.5) * asp, y = uv.y;
+  float t = u_time * u_speed * 1.6 + u_seed * 0.031;
+
+  vec3 sky = fx_oklab(mix(u_skyTop, u_skyLow, y * y));
+  vec3 tint = vec3(0.0);
+  float cover = 0.0, halo = 0.0;
+  CURTAIN(u_a0, u_b0, 0.0)
+  if (u_bands > 1.5) CURTAIN(u_a1, u_b1, 1.0)
+  if (u_bands > 2.5) CURTAIN(u_a2, u_b2, 2.0)
+  if (u_bands > 3.5) CURTAIN(u_a3, u_b3, 3.0)
+  tint /= max(cover, 1e-4);
+
+  // keep the text area quiet
+  // (wide, since text runs sideways, and with a long soft edge, so the curtains fade out into it)
+  vec2 cd = (uv - vec2(u_calmX, u_calmY)) * vec2(asp * 0.6, 1.0);
+  float cr = 0.3 + 0.45 * u_calm;
+  float m = (1.0 - smoothstep(cr * 0.15, cr, length(cd))) * min(1.0, u_calm * 1.7);
+  cover *= 1.0 - 0.94 * m;
+  halo *= 1.0 - 0.9 * m;
+
+  // light builds up like exposure, mixed in OKLab toward the curtain colour so hues stay clean; the
+  // brightest cores a step lighter; the sky around the curtains faintly lit
+  float e = 1.0 - exp(-cover * u_intensity * 1.8);
+  vec3 lab = mix(sky, u_glowC, clamp(halo * 0.16 * u_intensity, 0.0, 0.4));
+  lab = mix(lab, tint, e);
+  lab.x += u_night * 0.12 * smoothstep(0.75, 1.0, e) * e;
+  vec3 col = fx_rgb(lab);
+
+  // a few still stars where there is no curtain
+  vec2 cell = floor(gl_FragCoord.xy / max(1.0, 1.5 * u_dpr));
+  float h = fx_hash(cell + 17.0);
+  float star = u_night * step(1.0 - 0.0012 * u_stars, h) * (1.0 - smoothstep(0.0, 0.3, cover + halo * 0.3)) * (1.0 - smoothstep(0.7, 0.95, y));
+  col = mix(col, u_starC, star * (0.3 + 0.45 * fx_hash(cell + 91.0)));
+  fxColor = vec4(fx_dither(col), 1.0);
+}
+`;
+
+const L = c => color.lab(c)[0];
+const at = (c, l) => color.withLightness(c, Math.min(0.97, Math.max(0.03, l)));
+
+// hem: the bright hue at the lower edge; top: the hue the light fades into; skyTop/skyLow: the ground;
+// glow: the faint light around the curtains
+function tones(P, kind) {
+  const { bg, surface, ink, muted, accent } = P;
+  const acc = color.chroma(accent) > 0.03 ? accent : color.mix(ink, muted, 0.3);
+  if (kind === 'light') {
+    // veils of the accent on the page ground: darker where they are dense
+    return {
+      skyTop: color.lighten(bg, 0.01),
+      skyLow: color.mix(bg, acc, 0.05),
+      hem: color.saturate(at(acc, Math.min(0.62, Math.max(0.42, L(acc)))), 1.05),
+      top: color.saturate(color.mix(bg, acc, 0.4), 1.1),
+      glow: color.mix(bg, acc, 0.12),
+      star: bg,
+    };
+  }
+  if (kind === 'colour') {
+    // a deep night of the page colour; white-blue light (a far-hued accent would turn grey when added)
+    const deep = color.lighten(bg, -0.24);
+    const near = color.hueDistance(bg, acc) < 55;
+    return {
+      skyTop: color.lighten(deep, -0.04),
+      skyLow: color.mix(deep, bg, 0.55),
+      hem: near ? color.lighten(acc, 0.1) : color.mix(bg, ink, 0.75),
+      top: color.saturate(color.lighten(bg, 0.08), 1.05),
+      glow: color.mix(deep, bg, 0.85),
+      star: color.mix(bg, ink, 0.8),
+    };
+  }
+  const dark = bg;
+  return {
+    skyTop: color.lighten(dark, -0.015),
+    skyLow: color.mix(color.mix(dark, surface, 0.5), acc, 0.13),
+    hem: color.withLightness(color.saturate(acc, 1.15), Math.max(0.78, L(acc) + 0.05)),
+    top: color.saturate(color.mix(dark, acc, 0.66), 1.2),
+    glow: color.saturate(color.mix(dark, acc, 0.4), 1.1),
+    star: color.mix(dark, ink, 0.8),
+  };
+}
+
+function uniforms({ palette, params, rng, kind, width, height }) {
+  const k = tones(palette, kind);
+  const asp = width && height ? width / height : 1.6;
+  const r = rng;
+  const u = {
+    u_skyTop: color.vec3(k.skyTop),
+    u_skyLow: color.vec3(k.skyLow),
+    u_hem: color.labVec(k.hem),
+    u_top: color.labVec(k.top),
+    u_glowC: color.labVec(k.glow),
+    u_starC: color.vec3(k.star),
+    u_night: kind === 'light' ? 0 : 1,
+  };
+  // curtains of different lengths and heights, spread across the frame, the nearest hanging lowest
+  const spots = [-0.32, 0.3, -0.05, 0.42].map(v => v + (r() - 0.5) * 0.2);
+  if (r() < 0.5) spots.reverse();
+  for (let i = 0; i < 4; i++) {
+    const half = asp * (0.24 + 0.16 * r()) * (1 - 0.08 * i);
+    u['u_a' + i] = [spots[i] * asp, half, params.height - i * 0.1 - 0.06 * r(), (0.2 + 0.08 * r()) * (1 + 0.15 * i)];
+    const freq = 5.5 + 5 * r();
+    u['u_b' + i] = [(0.85 + 0.35 * r()) / freq, freq, r() * 6.283, [1, 0.82, 0.68, 0.58][i]];
+  }
+  return u;
+}
+
+return {
+  id: 'aurora-curtains',
+  name: 'Aurora curtains',
+  family: 'mesh',
+  params,
+  mount(el, { palette, params: given, seed }) {
+    return shader(el, {
+      frag,
+      schema: params,
+      params: given,
+      palette,
+      seed,
+      uniforms,
+      maxDpr: 1,
+      still: 5,
+      fallback: ({ palette: P, kind, params: prm }) => {
+        const k = tones(P, kind);
+        const h = prm.height * 100;
+        return `${grainCSS(0.04)}, radial-gradient(60% 40% at 32% ${h - 14}%, ${color.mix(k.skyLow, k.hem, 0.38)}, transparent 70%), radial-gradient(50% 34% at 70% ${h - 22}%, ${color.mix(k.skyLow, k.top, 0.5)}, transparent 70%), linear-gradient(${k.skyTop}, ${k.skyLow})`;
+      },
+    });
+  },
+};
+
+})());}catch(e){console.warn("fx",'aurora-curtains',e)}
+try{register((()=>{
+// gradient-mesh: a gradient mesh. Twelve colour points (a 4 x 3 grid, jittered and turned) in six
+// tones of the page palette blend with Gaussian weights in OKLab into separate colour islands; a slow
+// warp folds the plane and the fold is lit, so the folds read. With `lines` set, the warped grid that
+// shapes it is drawn over it in thin lines with small points at the joins, like a mesh in a design
+// tool, bunching where the surface folds. By default there is no grid.
+
+const packedColour = {default:0,min:0,max:16777215,step:1};
+const params = {
+  show:{default:0,min:0,max:1,step:1}, phase:{default:0,min:0,max:1,step:.01},
+  field: {default:0,min:0,max:1,step:1},
+  zone: {default:1,min:0,max:3,step:1},
+  sweep:{default:0,min:0,max:1,step:1},
+  base: packedColour, bright: packedColour, middle: packedColour, edge: packedColour,
+  x:{default:.75,min:-.25,max:1.25}, y:{default:.7,min:-.25,max:1.25},
+  w:{default:1,min:.01,max:4}, h:{default:1,min:.01,max:4},
+  speed:    { default: 0.06, min: 0,   max: 0.4, step: 0.01 }, // drift; 0.06 gives a 48-second loop
+  lines:    { default: 0,    min: 0,   max: 16,  step: 1 },    // grid lines across the height; 0 (the default) for none, 6 to 10 for a design-tool mesh
+  warp:     { default: 0.35, min: 0,   max: 1,   step: 0.01 }, // how deeply the plane folds
+  relief:   { default: 0.22,  min: 0,   max: 1,   step: 0.01 }, // light and shade on the folds
+  softness: { default: 0.78, min: 0,   max: 1,   step: 0.01 }, // 0 distinct islands .. 1 long blends
+  joins:    { default: 1,    min: 0,   max: 1,   step: 1 },    // small points where the grid lines meet
+  angle:    { default: -12,  min: -90, max: 90,  step: 1 },    // turns the mesh, degrees
+  tint:     { default: 0.6,  min: 0,   max: 1,   step: 0.01 }, // how strong the accent islands are
+  calm:     { default: 0.4,  min: 0,   max: 1,   step: 0.01 }, // quieter area of the ground where text sits
+  calmX:    { default: 0.25, min: 0,   max: 1,   step: 0.01 },
+  calmY:    { default: 0.7,  min: 0,   max: 1,   step: 0.01 },
+};
+
+const N = 12;
+const ADD = Array.from({ length: N }, (_, i) => `  MESH_ADD(u_q${i}, u_k${i}, ${i}.0)`).join('\n');
+
+const frag = /* glsl */ `
+// the warp in two octaves; its slopes are taken from the broad octave only (half the cost)
+vec2 warpLo(vec2 q, float t) {
+  return vec2(fx_noise(q * 0.85 + vec2(0.0, t * 0.13)), fx_noise(q * 0.85 + vec2(5.2, 1.3) - vec2(t * 0.11, 0.0)));
+}
+vec2 warpHi(vec2 q, float t) {
+  return 0.45 * vec2(fx_noise(q * 1.9 + vec2(3.7, -t * 0.17)), fx_noise(q * 1.9 + vec2(-2.1 + t * 0.15, 6.4)));
+}
+#define MESH_ADD(Q, K, I) { vec2 c_ = Q.xy + Q.w * vec2(sin(t * (0.83 + 0.07 * I) + Q.z), sin(t * (0.61 + 0.09 * I) + Q.z * 1.7 + 1.3)); vec2 e_ = pw - c_; float w_ = exp(-dot(e_, e_) * is2); acc += w_ * K; ws += w_; }
+
+void main() {
+  vec2 uv = fx_uv();
+  vec2 p = fx_p();
+  float t = sin(u_time * 6.2831853 / 48.0 * (u_speed / 0.06)) + u_seed * 0.0731;
+  vec2 so = vec2(u_seed * 0.0131, u_seed * 0.0217);
+  float px = 1.0 / u_res.y;                      // one canvas pixel in height units
+
+  // the fold: a slow warp of the plane, and its slopes (for the light and for even line widths)
+  float e = 0.02;
+  float k = u_warp * 0.42;
+  vec2 wl = warpLo(p + so, t);
+  vec2 w = wl + warpHi(p + so, t);
+  vec2 wx = (warpLo(p + so + vec2(e, 0.0), t) - wl) / e;
+  vec2 wy = (warpLo(p + so + vec2(0.0, e), t) - wl) / e;
+  vec2 pw = p + w * k;
+
+  // Gaussian weights: smooth islands, no plateaus or seams
+  float sg = u_sigma * (0.6 + 0.8 * u_softness);
+  float is2 = 1.0 / (2.0 * sg * sg);
+  vec3 acc = vec3(0.0);
+  float ws = 1e-6;
+${ADD}
+  vec3 col = acc / ws;
+
+  // light on the folds: the warp's slope along a light direction
+  float slope = dot(wx * 0.6 + wy * 0.8, vec2(-0.8, 0.6));
+  float rl = clamp(slope * u_relief * 1.4, -1.0, 1.0);
+  col = mix(col, u_hi, max(rl, 0.0) * 0.4);
+  col = mix(col, u_lo, max(-rl, 0.0) * 0.3);
+
+  // the calm area for text: toward the ground colour, keeping a trace of the mesh
+  // (wide, since text runs sideways)
+  vec2 cd = (uv - vec2(u_calmX, u_calmY)) * vec2(u_res.x / u_res.y * 0.55, 1.0);
+  float cr = 0.24 + 0.36 * u_calm;
+  float m = (1.0 - smoothstep(cr * 0.4, cr, length(cd))) * min(1.0, u_calm * 2.2);
+  col = mix(col, u_ground, m * 0.9);
+
+  // the mesh: lines of the warped, turned grid, a constant width in pixels wherever the grid stretches
+  if (u_lines > 0.5) {
+    vec2 g = vec2(dot(pw, u_rot), dot(pw, vec2(-u_rot.y, u_rot.x))) * u_lines + so * 3.0;
+    // gradients of the two grid coordinates (per height unit)
+    mat2 J = mat2(1.0 + k * wx.x, k * wx.y, k * wy.x, 1.0 + k * wy.y);   // columns: d(pw)/dx, d(pw)/dy
+    vec2 gu = vec2(dot(J[0], u_rot), dot(J[1], u_rot)) * u_lines;
+    vec2 gv = vec2(dot(J[0], vec2(-u_rot.y, u_rot.x)), dot(J[1], vec2(-u_rot.y, u_rot.x))) * u_lines;
+    vec2 f = abs(fract(g + 0.5) - 0.5);
+    vec2 dpx = f / vec2(length(gu), length(gv)) / px;               // distance to the nearest line, px
+    float lw = 0.55 * u_dpr;
+    float line = max(1.0 - smoothstep(lw - 0.5, lw + 0.7, dpx.x), 1.0 - smoothstep(lw - 0.5, lw + 0.7, dpx.y));
+    float rj = 1.9 * u_dpr;
+    float join = u_joins * (1.0 - smoothstep(rj - 0.7, rj + 0.7, length(dpx)));
+    float show = 1.0 - m;
+    col = mix(col, u_line, line * u_lineA * show);
+    col = mix(col, u_line, join * min(1.0, u_lineA * 3.2) * show);
+  }
+  fxColor = vec4(fx_dither(fx_rgb(col)), 1.0);
+}
+`;
+
+const L = c => color.lab(c)[0];
+const at = (c, l) => color.withLightness(c, Math.min(0.98, Math.max(0.04, l)));
+const sat = (c, k) => color.saturate(c, k);
+
+// the tones of the mesh: [ground, highlight, accent, accent light, deep, middle], the fold light and
+// shade, and the line colour. Every one a mix, tint or shade of the page colours; an accent far in hue
+// from a coloured ground is kept out of the blends (they would pass through grey).
+function tones(P, prm, kind) {
+  const { bg, surface, ink, muted, accent } = P;
+  const tn = prm.tint;
+  const Lb = L(bg);
+  const neutral = color.chroma(bg) < 0.035;
+  const far = !neutral && color.chroma(accent) > 0.035 && color.hueDistance(bg, accent) > 55;
+  if (kind === 'dark') {
+    const acc = far ? at(sat(bg, 1.8), 0.6) : accent;
+    const La = Math.max(0.55, L(acc));
+    const k = [
+      color.mix(bg, surface, 0.4),                                   // ground
+      sat(color.mix(acc, ink, 0.55), 0.8),                           // ice, the highlight
+      sat(at(acc, La - 0.04 * (1 - tn)), 1.05),                      // accent
+      sat(at(color.mix(acc, muted, 0.3), Lb + 0.3), 0.9),            // slate accent
+      sat(at(acc, Lb + 0.07), 1.2),                                  // deep accent
+      sat(at(color.mix(bg, acc, 0.5), Lb + 0.18), 1.0),              // middle
+    ];
+    return { k, hi: color.mix(acc, ink, 0.75), lo: at(bg, Math.max(0.02, Lb - 0.03)), ground: k[0], line: color.mix(ink, acc, 0.25), lineA: 0.2 };
+  }
+  if (kind === 'colour') {
+    const light = L(ink) > Lb ? ink : sat(color.lighten(bg, Math.min(0.2, 0.98 - Lb)), 0.5);
+    const acc = far ? color.mix(bg, light, 0.3) : accent;
+    const k = [
+      bg,                                                            // ground
+      color.mix(bg, light, 0.72),                                    // pale highlight
+      sat(color.mix(bg, acc, 0.45 + 0.35 * tn), 1.05),               // accent or a light step
+      sat(color.lighten(bg, 0.07), 1.1),                             // bright ground
+      sat(color.lighten(bg, -0.16), 1.0),                            // deep
+      color.mix(bg, light, 0.35),                                    // middle
+    ];
+    return { k, hi: color.mix(bg, light, 0.85), lo: color.lighten(bg, -0.22), ground: bg, line: light, lineA: 0.24 };
+  }
+  const acc = far ? at(sat(bg, 1.4), Lb - 0.25) : accent;
+  const La = Math.min(Lb - 0.25, Math.max(0.42, L(acc)));
+  const k = [
+    sat(color.lighten(bg, 0.02), 1.05),                              // ground
+    sat(at(bg, Math.min(0.985, Lb + 0.085)), 0.6),                   // highlight, near white
+    sat(at(acc, La + 0.05 * (1 - tn)), 1.05),                        // accent
+    sat(color.mix(bg, acc, 0.42), 1.25),                             // accent light
+    sat(at(acc, La - 0.12), 1.0),                                    // deep accent (a shade, not ink: no mud)
+    sat(color.lighten(bg, -0.075), 1.7),                             // a deeper step of the ground
+  ];
+  return { k, hi: at(bg, Math.min(0.99, Lb + 0.1)), lo: sat(at(acc, La - 0.16), 0.9), ground: k[0], line: color.mix(ink, acc, 0.3), lineA: 0.16 };
+}
+
+// the tone of each grid point: the ground near the calm area, then the others dealt so that no two
+// neighbours share a tone
+const TONE_BY_DISTANCE = [0, 0, 0, 0, 0, 4, 4, 5, 5, 3, 2, 1];
+function uniforms({ palette, params, rng, kind, width, height }) {
+  const r = rng;
+  const T = tones(palette, params, kind);
+  const asp = width && height ? width / height : 4 / 3;
+  const a = (params.angle * Math.PI) / 180;
+  const C = 4, R = 3, sx = (asp * 1.2) / C, sy = 1.2 / R;
+  const pts = [];
+  for (let j = 0; j < R; j++) for (let i = 0; i < C; i++) {
+    let x = ((i + 0.5) / C - 0.5) * asp * 1.2 + (r() - 0.5) * sx * 0.5;
+    let y = ((j + 0.5) / R - 0.5) * 1.2 + (r() - 0.5) * sy * 0.5;
+    [x, y] = [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
+    pts.push([x, y]);
+  }
+  const calm = [(params.calmX - 0.5) * asp, 0.5 - params.calmY];
+  const dist = s => Math.hypot(s[0] - calm[0], s[1] - calm[1]);
+  // Neighbouring points share a tone. The far side holds the only accent and highlight.
+  const ordered = pts.map((point, index) => ({index, distance:dist(point)}))
+    .sort((a,b) => a.distance-b.distance);
+  const tone = [];
+  ordered.forEach(({index}, rank) => { tone[index] = TONE_BY_DISTANCE[rank]; });
+  // the grid is turned a little off the mesh angle, so its lines never run square to the frame
+  const ga = a * 0.5 + (r() - 0.5) * 0.3;
+  const u = {
+    u_sigma: Math.min(sx, sy) * 0.53,
+    u_rot: [Math.cos(ga), Math.sin(ga)],
+    u_hi: color.labVec(T.hi), u_lo: color.labVec(T.lo), u_ground: color.labVec(T.ground),
+    u_line: color.labVec(T.line), u_lineA: T.lineA,
+  };
+  pts.forEach((s, n) => {
+    u['u_q' + n] = [s[0], s[1], r() * 6.283, 0.05 + 0.05 * r()];
+    u['u_k' + n] = color.labVec(T.k[tone[n]]);
+  });
+  return u;
+}
+
+return {
+  id: 'gradient-mesh',
+  name: 'Gradient mesh',
+  family: 'mesh',
+  params,
+  mount(el, { palette, params: given, seed }) {
+    if(given?.show){
+      const frag=`void main(){
+        vec2 uv=fx_uv();
+        float aspect=u_res.x/u_res.y;
+        uv.x*=min(1.,aspect/(320./168.));
+        uv.y=(uv.y-.5)*min(1.,(320./168.)/aspect)+.5;
+        float drift=.10*sin(u_time*6.2831853/48.);
+        float u=uv.x+.16*sin(uv.y*5.+uv.x*3.+u_phase+drift);
+float v=uv.y+.18*sin(uv.x*5.-uv.y*2.+drift);
+vec2 p=vec2(u,v);
+float w0=exp(-17.*dot(p-vec2(.48,-.12),p-vec2(.48,-.12)));
+float w1=exp(-17.*dot(p-vec2(.91,.05),p-vec2(.91,.05)));
+float w2=exp(-17.*dot(p-vec2(.71,.43),p-vec2(.71,.43)));
+float w3=exp(-17.*dot(p-vec2(1.16,.55),p-vec2(1.16,.55)));
+float w4=exp(-17.*dot(p-vec2(.81,.96),p-vec2(.81,.96)));
+float mesh=(w0*.32+w1+w2*.03+w3*.6+w4*.9)/(w0+w1+w2+w3+w4);
+float relief=.32*sin(8.*u-5.*v+2.8*sin(3.*v))+.21*sin(8.*v+3.*u);
+float value=clamp(.52*mesh+.22+.68*relief,0.,1.)*4.;
+vec3 tint=mix(u_base,u_first,clamp(value,0.,1.));
+tint=mix(tint,u_second,clamp(value-1.,0.,1.));
+tint=mix(tint,u_third,clamp(value-2.,0.,1.));
+tint=mix(tint,u_last,clamp(value-3.,0.,1.));
+        vec3 rgb=mix(fx_rgb(u_base),fx_rgb(tint),.065+.935*smoothstep(.38,.67,uv.x));
+        fxColor=vec4(fx_dither(rgb),1.);
+      }`;
+      return shader(el,{frag,palette,seed,maxDpr:1.25,still:0,
+        uniforms:({palette})=>({u_phase:given.phase??0,u_base:color.labVec(palette.bg),u_first:color.labVec(palette.accent),
+          u_second:color.labVec(palette.surface),u_third:color.labVec(palette.muted),u_last:color.labVec(palette.accentInk)}),
+        fallback:({palette})=>`linear-gradient(110deg,${palette.bg} 38%,${palette.accent},${palette.surface},${palette.muted},${palette.accentInk})`
+      });
+    }
+    if (given?.field) {
+      const {x,y,w,h,zone,sweep}=given;
+      const [base,bright,edge,middle]=[given.base,given.bright,given.edge,given.middle].map(n=>'#'+n.toString(16).padStart(6,'0'));
+      const veil = zone===0?'':zone===3?`linear-gradient(90deg, ${base}00, ${base} 25% 75%, ${base}00), `:`linear-gradient(${zone===2?180:90}deg, ${base} 38%, ${base}00 78%), `;
+      const angular=sweep?`conic-gradient(at 108% 110%, ${bright}00 252deg, ${bright}1f 288deg, ${bright}00 324deg), `:'';
+      const field = `void main() {
+        vec2 uv = fx_uv();
+        float phase = u_time * 6.2831853 / 48.0;
+        vec2 drift = vec2(sin(phase), 1.0 - cos(phase)) * 0.025;
+        float r = length((uv - u_focus - drift) / u_radius);
+        vec3 col = mix(u_bright, u_mid, clamp(r / 0.4, 0.0, 1.0));
+        col = mix(col, u_base, clamp((r - 0.4) / 0.46, 0.0, 1.0));
+        col = mix(col, u_edge, clamp((r - 0.86) / 0.14, 0.0, 1.0));
+        if (u_sweep > 0.5) {
+          vec2 delta=(uv-vec2(1.08,1.10))*u_res;
+          float degreesAround=mod(degrees(atan(delta.x,-delta.y))+360.0,360.0);
+          float intensity=max(0.0,1.0-abs(degreesAround-288.0)/36.0)*0.12;
+          col=mix(col,u_bright,intensity);
+        }
+        float axis = u_zone == 2.0 ? uv.y : uv.x;
+        float veil = u_zone == 3.0 ? min(clamp(axis * 4.0,0.0,1.0),clamp((1.0-axis)*4.0,0.0,1.0)) : clamp((0.78-axis)/0.4,0.0,1.0);
+        col = mix(col, u_base, u_zone == 0.0 ? 0.0 : veil);
+        fxColor = vec4(fx_dither(fx_rgb(col)), 1.0);
+      }`;
+      return shader(el, {frag:field, palette, seed, maxDpr:1.25, still:0,
+        uniforms:()=>({u_focus:[x,y],u_radius:[w,h],u_bright:color.labVec(bright),u_mid:color.labVec(middle),u_base:color.labVec(base),u_edge:color.labVec(edge),u_zone:zone,u_sweep:sweep}),
+        fallback:()=>`${veil}${angular}radial-gradient(${w*100}% ${h*100}% at ${x*100}% ${y*100}%, ${bright}, ${middle} 40%, ${base} 86%, ${edge})`
+      });
+    }
+    return shader(el, {
+      frag,
+      schema: params,
+      params: given,
+      palette,
+      seed,
+      uniforms,
+      maxDpr: 1.25,
+      still: 6,
+      fallback: ({ palette: P, params: prm, kind }) => {
+        const T = tones(P, prm, kind);
+        const k = T.k;
+        const cx = Math.round(prm.calmX * 100), cy = Math.round(prm.calmY * 100);
+        const ln = color.mix(k[0], T.line, T.lineA);
+        const cell = prm.lines > 0 ? Math.round(400 / prm.lines) : 0;
+        const grid = cell ? `repeating-linear-gradient(0deg, ${ln} 0 1px, transparent 1px ${cell}px), repeating-linear-gradient(90deg, ${ln} 0 1px, transparent 1px ${cell}px), ` : '';
+        // a still patchwork of the mesh tones under a straight grid, the ground where the calm area is
+        return `${grid}radial-gradient(38% 50% at ${cx}% ${cy}%, ${k[0]}, transparent 75%), radial-gradient(40% 55% at ${100 - cx}% ${100 - cy}%, ${k[2]}, transparent 72%), radial-gradient(36% 48% at ${(cx + 50) % 100}% ${cy}%, ${k[1]}, transparent 72%), radial-gradient(42% 50% at ${100 - cx}% ${cy}%, ${k[4]}, transparent 72%), radial-gradient(40% 52% at ${cx}% ${100 - cy}%, ${k[3]}, transparent 72%), ${k[5]}`;
+      },
+    });
+  },
+};
+
+})());}catch(e){console.warn("fx",'gradient-mesh',e)}
+try{register((()=>{
+// contour-lines: a topographic map of an imaginary terrain. Line width is measured in screen pixels
+// from the field's gradient, so lines stay hairline-thin and even at any zoom; every n-th line is an
+// index line in a step of the accent, the land between index lines carries stepped elevation tints
+// (the page ground lifting toward the accent on high ground), and a faint hillshade gives relief.
+// Tiny closed loops at summits and pits are faded, so the map has no specks. The terrain breathes
+// through a very slow domain warp.
+
+const params = {
+  levels:     { default: 24,   min: 6,    max: 60,  step: 1 },     // contour levels over the terrain's height
+  scale:      { default: 1.6,  min: 0.4,  max: 5,   step: 0.05 },  // size of the hills (higher: smaller)
+  lineWidth:  { default: 1,    min: 0.5,  max: 3,   step: 0.1 },   // line width in CSS px
+  indexEvery: { default: 5,    min: 0,    max: 10,  step: 1 },     // every n-th line heavier, 0 for none
+  opacity:    { default: 0.35, min: 0.05, max: 1,   step: 0.01 },  // ink strength of the lines
+  speed:      { default: 0.02, min: 0,    max: 0.2, step: 0.005 }, // breathing of the terrain
+  octaves:    { default: 3,    min: 1,    max: 4,   step: 1 },     // detail of the terrain
+  tint:       { default: 0.6,  min: 0,    max: 1,   step: 0.01 },  // elevation tints and accent index lines
+  shade:      { default: 0.5,  min: 0,    max: 1,   step: 0.01 },  // hillshade of the ground (1 is about 0.05 lightness)
+  edge:       { default: 0.5,  min: 0,    max: 1,   step: 0.01 },  // fade of the lines toward the edges
+  calm:       { default: 0.75, min: 0,    max: 1,   step: 0.01 },  // fade the lines where text sits
+  calmX:      { default: 0.25, min: 0,    max: 1,   step: 0.01 },
+  calmY:      { default: 0.7,  min: 0,    max: 1,   step: 0.01 },
+};
+
+const frag = /* glsl */ `
+float ct_height(vec2 p, float t) {
+  // very slow breathing: the field bends a little in place instead of sliding away
+  vec2 w = vec2(fx_noise(p * 0.42 + vec2(t, 3.7)), fx_noise(p * 0.42 + vec2(-2.9, 1.3 - t * 0.83)));
+  p += w * 0.38;
+  float s = 0.0, a = 1.0, nrm = 0.0;
+  for (int i = 0; i < 4; i++) {
+    if (float(i) > u_octaves - 0.5) break;
+    s += a * fx_noise(p);
+    nrm += a;
+    p = mat2(1.6, 1.2, -1.2, 1.6) * p + vec2(5.3, 1.9);
+    a *= 0.42;
+  }
+  return s / sqrt(nrm);
+}
+float ct_field(vec2 fc, float t) {
+  vec2 p = (fc - 0.5 * u_res) / u_res.y * u_scale * 0.62 + u_off;
+  return ct_height(p, t) * u_levels;
+}
+
+void main() {
+  vec2 uv = fx_uv();
+  float t = u_time * u_speed * 1.6;
+  float f = ct_field(gl_FragCoord.xy, t);
+#if __VERSION__ >= 300
+  vec2 g = vec2(dFdx(f), dFdy(f));
+#else
+  vec2 g = vec2(ct_field(gl_FragCoord.xy + vec2(1.0, 0.0), t) - f, ct_field(gl_FragCoord.xy + vec2(0.0, 1.0), t) - f);
+#endif
+  float gl = max(length(g), 1e-5);
+
+  // distance in device px to the nearest contour, and which contour it is
+  float idx = floor(f + 0.5);
+  float dpx = abs(f - idx) / gl;
+  float every = max(u_indexEvery, 1.0);
+  float isIdx = u_indexEvery > 0.5 ? 1.0 - step(0.5, mod(idx, every)) : 0.0;
+
+  float w = u_lineWidth * u_dpr * mix(1.0, 1.85, isIdx);
+  float cov = clamp(max(w, 1.0) * 0.5 + 0.5 - dpx, 0.0, 1.0) * min(w, 1.0);
+  // where lines crowd closer than a few pixels they fade instead of turning into moire
+  float gap = mix(1.0, every, isIdx) / gl;
+  cov *= smoothstep(1.5 * u_dpr, 4.0 * u_dpr, gap);
+
+  // tiny closed loops (a summit or pit just crossing a level) read as specks. They sit where the
+  // field is nearly flat, so only there: step about 5 CSS px up and down the slope; on a normal slope
+  // the field keeps changing at its rate, around a tiny loop it has already turned over
+  float g0 = u_res.y / (u_scale * 0.62 * u_levels);
+  if (cov > 0.0 && 1.0 / gl > 2.5 * g0) {
+    vec2 n = g / gl;
+    float s = 5.0 * u_dpr;
+    float up = ct_field(gl_FragCoord.xy + n * s, t) - f;
+    float dn = f - ct_field(gl_FragCoord.xy - n * s, t);
+    cov *= smoothstep(0.15, 0.55, min(up, dn) / (gl * s));
+  }
+
+  float a = cov * u_opacity * mix(1.0, 1.45, isIdx);
+
+  // fade toward the edges and in the calm area
+  float asp = u_res.x / u_res.y;
+  float e = min(min(uv.x, 1.0 - uv.x) * asp, min(uv.y, 1.0 - uv.y));
+  a *= mix(1.0, smoothstep(0.0, 0.3, e), u_edge);
+  a *= 1.0 - u_calm * fx_calm(uv, vec2(u_calmX, u_calmY), 0.32 + 0.4 * u_calm);
+
+  // the ground: stepped elevation tints between index lines (high ground lifts toward the accent,
+  // low ground deepens a touch toward the ink), then a hillshade lit from the upper left
+  float band = floor(f / every + 0.5);
+  float el = clamp(band / 3.0, -1.0, 1.0);
+  vec3 gnd = el > 0.0 ? mix(u_kGround, u_kHigh, el * u_tint) : mix(u_kGround, u_kLow, -el * u_tint);
+  vec2 gn = g / u_dpr;
+  float lit = clamp(dot(gn, vec2(0.7, -0.7)) * 9.0, -1.0, 1.0);
+  gnd.x += u_shade * 0.05 * lit * u_shadeDir;
+
+  vec3 ink = mix(u_kInk, u_kIdx, isIdx * u_tint);
+  vec3 lab = mix(gnd, ink, a);
+  fxColor = vec4(fx_dither(fx_rgb(lab)), 1.0);
+}
+`;
+
+function tones(P) {
+  const { bg, ink, accent } = P;
+  const dark = color.isDark(bg);
+  // an accent that barely shows on the ground is replaced by a step of the ink
+  const acc = color.contrast(bg, accent) < 1.35 ? color.mix(bg, ink, 0.7) : accent;
+  return {
+    ground: bg,
+    ink,
+    // index lines: halfway to the accent, so they still read as ink
+    idx: color.mix(ink, acc, 0.6),
+    high: color.mix(bg, acc, dark ? 0.16 : 0.13),
+    low: color.mix(bg, ink, dark ? 0.05 : 0.045),
+  };
+}
+
+function uniforms({ palette, seed }) {
+  const k = tones(palette);
+  const off = [((seed * 0.0173) % 37) + 3.1, ((seed * 0.0291) % 41) - 7.7];
+  return {
+    u_kGround: color.labVec(k.ground),
+    u_kInk: color.labVec(k.ink),
+    u_kIdx: color.labVec(k.idx),
+    u_kHigh: color.labVec(k.high),
+    u_kLow: color.labVec(k.low),
+    // lighter relief on dark grounds goes up, on light grounds it goes down a little less
+    u_shadeDir: color.isDark(palette.bg) ? 0.8 : 1,
+    u_off: off,
+  };
+}
+
+// CSS stand-in: a few smooth closed contours around one hill, as an SVG (no repeating rings, so no moire)
+function fallback({ palette: P, params: prm, seed }) {
+  const k = tones(P);
+  const r = makeRng(`contour-fb:${seed}`);
+  const W = 1000, H = 625;
+  const cx = W * (0.55 + r() * 0.25), cy = H * (0.25 + r() * 0.3);
+  const ph = [r() * 6.28, r() * 6.28, r() * 6.28];
+  const line = color.mix(P.bg, P.ink, Math.min(0.9, prm.opacity * 0.9));
+  const idx = color.mix(P.bg, k.idx, Math.min(1, prm.opacity * 1.3));
+  const paths = [];
+  for (let n = 0; n < 16; n++) {
+    const R = 26 + n * 44 + n * n * 1.6;
+    const pts = [];
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * Math.PI * 2;
+      const q = 1 + 0.2 * Math.sin(2 * a + ph[0] + n * 0.11) + 0.09 * Math.sin(3 * a + ph[1] - n * 0.17) + 0.05 * Math.sin(5 * a + ph[2] + n * 0.3);
+      pts.push([cx + Math.cos(a) * R * q * 1.25, cy + Math.sin(a) * R * q]);
+    }
+    // closed Catmull-Rom curve as cubic Beziers
+    let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+    for (let i = 0; i < pts.length; i++) {
+      const p0 = pts[(i - 1 + pts.length) % pts.length], p1 = pts[i], p2 = pts[(i + 1) % pts.length], p3 = pts[(i + 2) % pts.length];
+      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+      d += `C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+    }
+    const heavy = prm.indexEvery > 0 && (n + 1) % prm.indexEvery === 0;
+    paths.push(`<path d='${d}' stroke='${heavy ? idx : line}' stroke-width='${heavy ? 1.7 : 1}' vector-effect='non-scaling-stroke'/>`);
+  }
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${W} ${H}' preserveAspectRatio='xMidYMid slice'><g fill='none'>${paths.join('')}</g></svg>`;
+  const url = `url("data:image/svg+xml,${encodeURIComponent(svg).replace(/'/g, '%27')}")`;
+  return `${url} center / cover no-repeat, radial-gradient(60% 70% at ${(cx / W * 100).toFixed(0)}% ${(cy / H * 100).toFixed(0)}%, ${k.high}, ${P.bg} 70%), ${P.bg}`;
+}
+
+return {
+  id: 'contour-lines',
+  name: 'Topographic contours',
+  family: 'pattern',
+  params,
+  mount(el, { palette, params: given, seed }) {
+    return shader(el, { frag, schema: params, params: given, palette, seed, uniforms, still: 5, fallback });
+  },
+};
+
+})());}catch(e){console.warn("fx",'contour-lines',e)}
+try{register((()=>{
+// grain-gradient: a soft tonal ramp and three blobs of the page colours, mixed in OKLab, under fine
+// film grain and a grainy dissolve between the colours (the sand-print look).
+
+const params = {
+  show:{default:0,min:0,max:1,step:1}, phase:{default:0,min:0,max:1,step:.01},
+  speed:       { default: 0.5,  min: 0, max: 2, step: 0.01 },  // how fast the shapes drift
+  softness:    { default: 0.74, min: 0, max: 1, step: 0.01 },  // size and edge softness of the blobs
+  warp:        { default: 0.38,  min: 0, max: 1, step: 0.01 },  // slow organic bending of the shapes
+  grain:       { default: 0.32,  min: 0, max: 1, step: 0.01 },  // film grain strength
+  scatter:     { default: 0.28,  min: 0, max: 1, step: 0.01 },  // grainy dissolve between colours
+  tint:        { default: 0.5,  min: 0, max: 1, step: 0.01 },  // how much accent enters
+  contrast:    { default: 0.55, min: 0, max: 1, step: 0.01 },  // how far the colours move from the background
+  calm:        { default: 0.5,  min: 0, max: 1, step: 0.01 },  // flatten the area where text sits
+  calmX:       { default: 0.25, min: 0, max: 1, step: 0.01 },  // calm area centre, 0 left .. 1 right
+  calmY:       { default: 0.7,  min: 0, max: 1, step: 0.01 },  // calm area centre, 0 top .. 1 bottom
+  grainMotion: { default: 0,    min: 0, max: 1, step: 1 },     // 1 grain moves like film, 0 still grain
+};
+
+const frag = /* glsl */ `
+float blobW(vec2 p, vec4 b, float t) {
+  vec2 c = b.xy + 0.13 * vec2(sin(t + b.w), cos(t * 0.83 + b.w * 1.7));
+  float r = length(p - c) / (b.z * (0.6 + 0.7 * u_softness));
+  // flat core, then an edge from firm (exponent 6) to soft (exponent 2)
+  return exp(-pow(r, 6.0 - 4.0 * u_softness) * 1.2);
+}
+
+// grainy dissolve in weight space: a blend weight is pushed up or down by this grain's own random
+// value, most in the middle of a transition and not at all in flat areas, so co

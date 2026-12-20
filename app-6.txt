@@ -1,0 +1,662 @@
+2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tx,0);gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT);return{texture:tx,fbo,width:w,height:h,attach(id){gl.activeTexture(gl.TEXTURE0+id);gl.bindTexture(gl.TEXTURE_2D,tx);return id;}};}
+  function createDouble(w,h,i,f,t,p){let a=createFBO(w,h,i,f,t,p),b=createFBO(w,h,i,f,t,p);return{get read(){return a;},set read(v){a=v;},get write(){return b;},set write(v){b=v;},swap(){const x=a;a=b;b=x;}};}
+  function resizeFBO(tg,w,h,i,f,t,p){const n=createFBO(w,h,i,f,t,p);clearP.bind();gl.uniform1i(clearP.u.uTexture,tg.attach(0));gl.uniform1f(clearP.u.value,1);blit(n.fbo);return n;}
+  function resizeDouble(tg,w,h,i,f,t,p){tg.read=resizeFBO(tg.read,w,h,i,f,t,p);tg.write=createFBO(w,h,i,f,t,p);return tg;}
+  function initFB(){const s=getRes(config.SIM_RESOLUTION),d=getRes(config.DYE_RESOLUTION);simW=s.width;simH=s.height;dyeW=d.width;dyeH=d.height;const fl=gl.LINEAR;
+    density=density?resizeDouble(density,dyeW,dyeH,fRGBA.internalFormat,fRGBA.format,texType,fl):createDouble(dyeW,dyeH,fRGBA.internalFormat,fRGBA.format,texType,fl);
+    velocity=velocity?resizeDouble(velocity,simW,simH,fRG.internalFormat,fRG.format,texType,fl):createDouble(simW,simH,fRG.internalFormat,fRG.format,texType,fl);
+    divergence=createFBO(simW,simH,fR.internalFormat,fR.format,texType,gl.NEAREST);curl=createFBO(simW,simH,fR.internalFormat,fR.format,texType,gl.NEAREST);pressure=createDouble(simW,simH,fR.internalFormat,fR.format,texType,gl.NEAREST);}
+  initFB();
+  multipleSplats(34);for(let i=0;i<8;i++)splatStack.push(10+parseInt(Math.random()*10));
+
+  let lastColorT=Date.now(),vSeeded=false,orbit=0,vpx=0,vpy=0,vColor=null,lastVC=0;const t0=Date.now();
+  let raf=0,destroyed=false;
+  const ORBIT_R=300,ORBIT_SPEED=0.026,START_DELAY=700;
+  update();
+  function update(){if(destroyed)return;resizeCanvas();drive();input();step(0.016);render();raf=requestAnimationFrame(update);}
+  function drive(){
+    if(Date.now()-t0<START_DELAY)return;
+    const cx=canvas.width/2,cy=canvas.height/2,base=Math.min(ORBIT_R,canvas.width*0.35,canvas.height*0.35);
+    const r=base*(0.72+0.28*Math.sin(orbit*0.37));orbit+=ORBIT_SPEED;
+    const x=cx+Math.cos(orbit)*r,y=cy+Math.sin(orbit)*r;
+    if(!vSeeded){vSeeded=true;vpx=x;vpy=y;return;}
+    if(!vColor||Date.now()-lastVC>120){vColor=genColor();vColor.r*=3.2;vColor.g*=3.2;vColor.b*=3.2;lastVC=Date.now();}
+    const dx=(x-vpx)*9,dy=(y-vpy)*9;vpx=x;vpy=y;splat(x,y,dx,dy,vColor);
+  }
+  function input(){
+    if(splatStack.length>0)multipleSplats(splatStack.pop());
+    for(const p of pointers){if(p.moved){splat(p.x,p.y,p.dx,p.dy,p.color);p.moved=false;}}
+    if(lastColorT+100<Date.now()){lastColorT=Date.now();for(const p of pointers)p.color=genColor();}
+  }
+  function step(dt){
+    gl.disable(gl.BLEND);gl.viewport(0,0,simW,simH);
+    curlP.bind();gl.uniform2f(curlP.u.texelSize,1/simW,1/simH);gl.uniform1i(curlP.u.uVelocity,velocity.read.attach(0));blit(curl.fbo);
+    vortP.bind();gl.uniform2f(vortP.u.texelSize,1/simW,1/simH);gl.uniform1i(vortP.u.uVelocity,velocity.read.attach(0));gl.uniform1i(vortP.u.uCurl,curl.attach(1));gl.uniform1f(vortP.u.curl,config.CURL);gl.uniform1f(vortP.u.dt,dt);blit(velocity.write.fbo);velocity.swap();
+    divP.bind();gl.uniform2f(divP.u.texelSize,1/simW,1/simH);gl.uniform1i(divP.u.uVelocity,velocity.read.attach(0));blit(divergence.fbo);
+    clearP.bind();gl.uniform1i(clearP.u.uTexture,pressure.read.attach(0));gl.uniform1f(clearP.u.value,config.PRESSURE_DISSIPATION);blit(pressure.write.fbo);pressure.swap();
+    presP.bind();gl.uniform2f(presP.u.texelSize,1/simW,1/simH);gl.uniform1i(presP.u.uDivergence,divergence.attach(0));
+    for(let i=0;i<config.PRESSURE_ITERATIONS;i++){gl.uniform1i(presP.u.uPressure,pressure.read.attach(1));blit(pressure.write.fbo);pressure.swap();}
+    gradP.bind();gl.uniform2f(gradP.u.texelSize,1/simW,1/simH);gl.uniform1i(gradP.u.uPressure,pressure.read.attach(0));gl.uniform1i(gradP.u.uVelocity,velocity.read.attach(1));blit(velocity.write.fbo);velocity.swap();
+    advP.bind();gl.uniform2f(advP.u.texelSize,1/simW,1/simH);const vid=velocity.read.attach(0);gl.uniform1i(advP.u.uVelocity,vid);gl.uniform1i(advP.u.uSource,vid);gl.uniform1f(advP.u.dt,dt);gl.uniform1f(advP.u.dissipation,config.VELOCITY_DISSIPATION);blit(velocity.write.fbo);velocity.swap();
+    gl.viewport(0,0,dyeW,dyeH);
+    gl.uniform1i(advP.u.uVelocity,velocity.read.attach(0));gl.uniform1i(advP.u.uSource,density.read.attach(1));gl.uniform1f(advP.u.dissipation,config.DENSITY_DISSIPATION);blit(density.write.fbo);density.swap();
+  }
+  function render(){
+    gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.enable(gl.BLEND);
+    const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;gl.viewport(0,0,w,h);
+    colorP.bind();const bc=config.BACK_COLOR;gl.uniform4f(colorP.u.color,bc.r/255,bc.g/255,bc.b/255,1);blit(null);
+    const p=config.SHADING?shadeP:displayP;p.bind();
+    if(config.SHADING)gl.uniform2f(p.u.texelSize,1/w,1/h);
+    gl.uniform1i(p.u.uTexture,density.read.attach(0));blit(null);
+  }
+  function splat(x,y,dx,dy,c){
+    gl.viewport(0,0,simW,simH);splatP.bind();gl.uniform1i(splatP.u.uTarget,velocity.read.attach(0));gl.uniform1f(splatP.u.aspectRatio,canvas.width/canvas.height);gl.uniform2f(splatP.u.point,x/canvas.width,1-y/canvas.height);gl.uniform3f(splatP.u.color,dx,-dy,1);gl.uniform1f(splatP.u.radius,config.SPLAT_RADIUS/100);blit(velocity.write.fbo);velocity.swap();
+    gl.viewport(0,0,dyeW,dyeH);gl.uniform1i(splatP.u.uTarget,density.read.attach(0));gl.uniform3f(splatP.u.color,c.r,c.g,c.b);blit(density.write.fbo);density.swap();
+  }
+  function multipleSplats(n){for(let i=0;i<n;i++){const c=genColor();c.r*=10;c.g*=10;c.b*=10;splat(canvas.width*Math.random(),canvas.height*Math.random(),1000*(Math.random()-.5),1000*(Math.random()-.5),c);}}
+  function resizeCanvas(){if(canvas.width!=canvas.clientWidth||canvas.height!=canvas.clientHeight){canvas.width=canvas.clientWidth;canvas.height=canvas.clientHeight;initFB();}}
+  function pos(cx,cy){const r=canvas.getBoundingClientRect();return{x:cx-r.left,y:cy-r.top};}
+  const off=[];function on(t,ty,h,o){t.addEventListener(ty,h,o);off.push(()=>t.removeEventListener(ty,h,o));}
+  on(window,'mousemove',e=>{const{x,y}=pos(e.clientX,e.clientY),p=pointers[0];if(!p.ever){p.ever=true;p.x=x;p.y=y;return;}p.down=true;p.moved=true;p.dx=(x-p.x)*5;p.dy=(y-p.y)*5;p.x=x;p.y=y;p.color=genColor();},{passive:true});
+  on(window,'touchmove',e=>{const ts=e.targetTouches;for(let i=0;i<ts.length;i++){if(i>=pointers.length)pointers.push(mkPointer());const p=pointers[i],{x,y}=pos(ts[i].clientX,ts[i].clientY);p.moved=p.ever===true;p.ever=true;p.dx=(x-p.x)*8;p.dy=(y-p.y)*8;p.x=x;p.y=y;}},{passive:true});
+  on(window,'touchstart',e=>{const ts=e.targetTouches;for(let i=0;i<ts.length;i++){if(i>=pointers.length)pointers.push(mkPointer());const p=pointers[i],{x,y}=pos(ts[i].clientX,ts[i].clientY);p.x=x;p.y=y;p.color=genColor();}},{passive:true});
+  function genColor(){const ik=window.FLUID_INK||{h:.5,s:.42,sat:.95};const c=HSV((ik.h+Math.random()*ik.s)%1,ik.sat,1);c.r*=.92;c.g*=.92;c.b*=.92;return c;}
+  function HSV(h,s,v){let r,g,b;const i=Math.floor(h*6),f=h*6-i,p=v*(1-s),q=v*(1-f*s),t=v*(1-(1-f)*s);switch(i%6){case 0:r=v;g=t;b=p;break;case 1:r=q;g=v;b=p;break;case 2:r=p;g=v;b=t;break;case 3:r=p;g=q;b=v;break;case 4:r=t;g=p;b=v;break;default:r=v;g=p;b=q;}return{r,g,b};}
+  return function destroy(){destroyed=true;if(raf)cancelAnimationFrame(raf);off.forEach(f=>f());};
+};
+
+</script>
+<script>
+// ═══════════ v3 additions ═══════════
+(function(){
+  const $=id=>document.getElementById(id);
+  const money=v=>(v<0?'-$':'$')+Math.abs(v).toLocaleString(undefined,{maximumFractionDigits:0});
+  const esc2=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+  /* ── chart text contrast ── */
+  cOpts=function({pre='',suf='',max}){return{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{display:false},ticks:{color:'#7d8594',font:{size:11}},border:{display:false}},y:{grid:{color:'rgba(128,138,155,0.12)'},ticks:{color:'#7d8594',font:{size:11},callback:v=>pre+v+suf},border:{display:false},max:max||undefined}}};};
+
+  /* ── background modes ── */
+  const BGS=[['fx-fluid','Fluid ink','Live fluid simulation, follows your cursor'],['fx-aurora','Aurora curtains','Live shader, drifting light'],['fx-mesh','Gradient mesh','Live shader, soft colour fields'],['fx-contour','Contour lines','Live shader, topographic'],['fx-orb','Orb','Live shader, slow sphere'],['fx-rays','God rays','Live shader, light shafts'],['night','Night','Grid, glow and faint stars'],['stars','Stars','Starfield only'],['aurora','Aurora','Slow accent glow'],['grid','Grid','Dot grid, no stars'],['plain','Plain','Flat colour']];
+  function applyBg(m){
+    if(!BGS.find(b=>b[0]===m))m='night';
+    document.documentElement.setAttribute('data-bg',m);if(window.fxBg)window.fxBg(m);
+    S.appearance=S.appearance||{};S.appearance.bg=m;
+    const g=$('bg-grid');if(g)g.querySelectorAll('.bg-card').forEach(c=>c.classList.toggle('sel',c.dataset.bg===m));
+  }
+  window.applyBg=function(m){applyBg(m);save();};
+  (function injectBgTab(){
+    const tabs=document.querySelector('.appear-tabs'),right=document.querySelector('.appear-right');
+    if(!tabs||!right||$('ap-bg'))return;
+    const b=document.createElement('button');b.className='appear-tab';b.textContent='Background';b.onclick=function(){setAppearTab(this,'bg');};tabs.appendChild(b);
+    const p=document.createElement('div');p.className='appear-panel';p.id='ap-bg';
+    p.innerHTML='<div class="bg-grid" id="bg-grid">'+BGS.map(b=>`<button class="bg-card" data-bg="${b[0]}" onclick="applyBg('${b[0]}')"><div class="bg-prev ${b[0]}"></div><span>${b[1]}<br><small style="color:var(--t3);font-weight:400">${b[2]}</small></span></button>`).join('')+'</div>';
+    right.appendChild(p);
+  })();
+  applyBg((S.appearance&&S.appearance.bg)||'fx-fluid');
+
+  /* ── today strip ── */
+  function injectStrip(){
+    if($('today-strip'))return;
+    const g=$('dash-grid');if(!g)return;
+    const d=document.createElement('div');d.id='today-strip';d.className='today-strip';g.parentNode.insertBefore(d,g);
+  }
+  function renderStrip(){
+    injectStrip();const el=$('today-strip');if(!el)return;
+    const today=todayStr();
+    const tr=S.trades.filter(t=>t.date===today);
+    const pnl=tr.reduce((a,t)=>a+(t.resultDollar||0),0);
+    const w=tr.filter(t=>t.outcome==='win').length,l=tr.filter(t=>t.outcome==='loss').length;
+    const rated=tr.filter(t=>t.rulesFollowed===true||t.rulesFollowed===false);
+    const kept=rated.filter(t=>t.rulesFollowed).length;
+    const ses=(S.sessions||[]).filter(s=>s.date===today).slice(-1)[0];
+    const acct=propDaily();
+    let risk;
+    if(acct){
+      const lost=Math.max(0,-pnl),pct=Math.min(100,lost/acct.daily*100);
+      const col=pct>=80?'var(--red)':pct>=50?'var(--yellow)':'var(--green)';
+      risk=`<div class="ts-l">Daily loss room · ${esc2(acct.firm)}</div><div class="ts-v">${money(Math.max(0,acct.daily-lost))}</div><div class="meter"><div class="meter-bar"><i style="width:${pct}%;background:${col}"></i></div></div><div class="ts-s">${money(lost)} used of ${money(acct.daily)}</div>`;
+    } else risk=`<div class="ts-l">Daily loss limit</div><div class="ts-v" style="font-size:15px;font-weight:500;color:var(--t2)">Not set</div><div class="ts-s"><span style="color:var(--accent);cursor:pointer" onclick="navTo('prop')">Add a prop account with a daily limit</span></div>`;
+    const ready=ses?(['focus','discipline','calm','confidence','patience','emotionalControl'].map(k=>ses[k]||0).filter(Boolean)):[];
+    const readyAvg=ready.length?(ready.reduce((a,b)=>a+b,0)/ready.length).toFixed(1):'—';
+    el.innerHTML=
+      `<div class="ts-cell"><div class="ts-l">Today</div><div class="ts-v ${tr.length?(pnl>=0?'pos':'neg'):''}">${tr.length?fmtD(pnl).replace('.00',''):'—'}</div><div class="ts-s">${tr.length?tr.length+' trade'+(tr.length>1?'s':''):'No trades yet'}</div></div>`+
+      `<div class="ts-cell"><div class="ts-l">Wins / losses</div><div class="ts-v">${w} / ${l}</div><div class="ts-s">${tr.length?Math.round(w/tr.length*100)+'% win rate':'—'}</div></div>`+
+      `<div class="ts-cell"><div class="ts-l">Rules kept</div><div class="ts-v">${rated.length?kept+' / '+rated.length:'—'}</div><div class="ts-s">${rated.length?(kept===rated.length?'Clean so far':(rated.length-kept)+' broken'):'Rate rules when you log'}</div></div>`+
+      `<div class="ts-cell"><div class="ts-l">Readiness</div><div class="ts-v">${readyAvg}</div><div class="ts-s">${ses?sesLbl(ses.session)+' session':'<span style="color:var(--accent);cursor:pointer" onclick="navTo(\'session\')">Start a session</span>'}</div></div>`+
+      `<div class="ts-cell ts-risk">${risk}</div>`;
+  }
+  const _rd=renderDash;
+  renderDash=function(){_rd.apply(this,arguments);renderStrip();};
+
+  /* ── trade edit ── */
+  function ensureEditModal(){
+    if($('edit-modal'))return;
+    const o=document.createElement('div');o.className='overlay';o.id='edit-modal';
+    o.innerHTML=`<div class="modal" style="width:560px"><div class="modal-h"><div class="modal-title">Edit trade</div><button class="modal-close" onclick="closeEdit()" aria-label="Close">&#10005;</button></div>
+    <div class="log-row" style="margin-bottom:12px"><div class="lf"><label>Date</label><input class="li" id="ed-date" type="date"></div><div class="lf"><label>Entry</label><input class="li" id="ed-time" type="time"></div><div class="lf"><label>Exit</label><input class="li" id="ed-exit" type="time"></div></div>
+    <div class="log-row" style="margin-bottom:12px"><div class="lf"><label>Symbol</label><input class="li" id="ed-sym"></div><div class="lf"><label>Direction</label><select class="li" id="ed-dir"><option value="long">Long</option><option value="short">Short</option></select></div><div class="lf"><label>Session</label><select class="li" id="ed-ses"><option value="london">London</option><option value="new_york">New York</option><option value="asian">Asian</option><option value="overlap">Overlap</option></select></div></div>
+    <div class="log-row" style="margin-bottom:12px"><div class="lf"><label>Outcome</label><select class="li" id="ed-out"><option value="win">Win</option><option value="loss">Loss</option><option value="be">Breakeven</option></select></div><div class="lf"><label>Result ($)</label><input class="li" id="ed-usd" type="number" step="0.01"></div><div class="lf"><label>Result (%)</label><input class="li" id="ed-pct" type="number" step="0.01"></div><div class="lf"><label>R:R</label><input class="li" id="ed-rr" type="number" step="0.1"></div></div>
+    <div class="log-row" style="margin-bottom:12px"><div class="lf" style="flex:2"><label>Setups (comma separated)</label><input class="li" id="ed-setups" placeholder="OB, FVG"></div><div class="lf"><label>Emotion</label><select class="li" id="ed-emo"><option value="">—</option><option>calm</option><option>focused</option><option>anxious</option><option>greedy</option><option>excited</option><option>fomo</option><option>tired</option></select></div><div class="lf"><label>Rules followed</label><select class="li" id="ed-rules"><option value="">—</option><option value="yes">Yes</option><option value="no">No</option></select></div></div>
+    <div class="modal-field"><label>Notes</label><textarea class="li" id="ed-notes" style="min-height:70px;resize:vertical"></textarea></div>
+    <div style="display:flex;gap:8px"><button class="btn btn-pri btn-full" onclick="saveEdit()">Save changes</button><button class="btn btn-sec" onclick="closeEdit()">Cancel</button></div></div>`;
+    document.body.appendChild(o);
+  }
+  let editId=null;
+  window.openEdit=function(id){
+    ensureEditModal();const t=S.trades.find(x=>x.id===id);if(!t)return;editId=id;
+    $('ed-date').value=t.date||'';$('ed-time').value=t.time||'';$('ed-exit').value=t.exitTime||'';
+    $('ed-sym').value=t.symbol||'';$('ed-dir').value=t.direction||'long';$('ed-ses').value=t.session||'new_york';
+    $('ed-out').value=t.outcome||'win';$('ed-usd').value=t.resultDollar!=null?t.resultDollar:'';$('ed-pct').value=t.resultPct!=null?t.resultPct:'';$('ed-rr').value=t.rr!=null?t.rr:'';
+    $('ed-setups').value=(t.setups||[]).join(', ');$('ed-emo').value=t.emotion||'';
+    $('ed-rules').value=t.rulesFollowed===true?'yes':t.rulesFollowed===false?'no':'';$('ed-notes').value=t.notes||'';
+    $('edit-modal').classList.add('open');
+  };
+  window.closeEdit=function(){const m=$('edit-modal');if(m)m.classList.remove('open');};
+  window.saveEdit=function(){
+    const t=S.trades.find(x=>x.id===editId);if(!t)return;
+    const num=v=>v===''||v==null?null:parseFloat(v);
+    t.date=$('ed-date').value||t.date;t.time=$('ed-time').value||null;t.exitTime=$('ed-exit').value||null;
+    t.symbol=$('ed-sym').value.trim().toUpperCase()||t.symbol;t.direction=$('ed-dir').value;t.session=$('ed-ses').value;
+    t.outcome=$('ed-out').value;t.resultDollar=num($('ed-usd').value);t.resultPct=num($('ed-pct').value);t.rr=num($('ed-rr').value);
+    t.setups=$('ed-setups').value.split(',').map(s=>s.trim()).filter(Boolean);t.emotion=$('ed-emo').value||null;
+    const r=$('ed-rules').value;t.rulesFollowed=r==='yes'?true:r==='no'?false:null;t.notes=$('ed-notes').value.trim();
+    delete t.demo;save();closeEdit();renderTrades();renderStrip();toast('Trade updated.');
+  };
+  const _rt=renderTrades;
+  renderTrades=function(){
+    _rt.apply(this,arguments);
+    document.querySelectorAll('.trade-expand').forEach(el=>{
+      if(el.querySelector('.te-actions'))return;
+      const id=el.id.replace('te-','');
+      el.insertAdjacentHTML('beforeend',`<div class="te-actions"><button class="btn btn-sec" onclick="openEdit(${id})">Edit trade</button></div>`);
+    });
+  };
+
+  /* ── export CSV ── */
+  window.exportCSV=function(){
+    const cols=['date','time','exitTime','symbol','direction','session','outcome','resultDollar','resultPct','rr','setups','emotion','rulesFollowed','notes'];
+    const q=v=>{if(v==null)return'';if(Array.isArray(v))v=v.join('|');v=String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
+    const rows=[cols.join(',')].concat([...S.trades].sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||''))).map(t=>cols.map(c=>q(t[c])).join(',')));
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.join('\n')],{type:'text/csv'}));a.download='trade-journal-'+todayStr()+'.csv';document.body.appendChild(a);a.click();a.remove();toast('Exported '+S.trades.length+' trades.');
+  };
+  (function(){const h=document.querySelector('#view-trades .ph > div[style*="display:flex"]');if(h&&!$('btn-export')){const b=document.createElement('button');b.className='btn btn-sec';b.id='btn-export';b.textContent='Export CSV';b.onclick=exportCSV;h.insertBefore(b,h.firstChild);}})();
+
+  /* ── weekly review generator ── */
+  window.weeklyReview=function(){
+    const end=new Date(),start=new Date();start.setDate(end.getDate()-6);
+    const sk=start.toLocaleDateString('en-CA'),ek=end.toLocaleDateString('en-CA');
+    const tr=S.trades.filter(t=>t.date>=sk&&t.date<=ek);
+    if(!tr.length){toast('No trades in the last 7 days.');return;}
+    const w=tr.filter(t=>t.outcome==='win').length,l=tr.filter(t=>t.outcome==='loss').length,be=tr.length-w-l;
+    const net=tr.reduce((a,t)=>a+(t.resultDollar||0),0);
+    const withD=tr.filter(t=>t.resultDollar!=null).sort((a,b)=>b.resultDollar-a.resultDollar);
+    const line=t=>t?`${t.symbol||'?'} ${t.direction||''} on ${t.date} (${fmtD(t.resultDollar)})`:'—';
+    const bySetup={};tr.forEach(t=>(t.setups||[]).forEach(s=>{(bySetup[s]=bySetup[s]||{n:0,w:0}).n++;if(t.outcome==='win')bySetup[s].w++;}));
+    const sArr=Object.entries(bySetup).filter(([,v])=>v.n>=2).sort((a,b)=>b[1].w/b[1].n-a[1].w/a[1].n);
+    const emo={};tr.forEach(t=>{if(t.emotion)emo[t.emotion]=(emo[t.emotion]||0)+1;});
+    const topEmo=Object.entries(emo).sort((a,b)=>b[1]-a[1])[0];
+    const rated=tr.filter(t=>typeof t.rulesFollowed==='boolean');const kept=rated.filter(t=>t.rulesFollowed).length;
+    const brokenLoss=rated.filter(t=>!t.rulesFollowed&&t.outcome==='loss').length;
+    const body=`Week of ${sk} to ${ek}\n\nRESULTS\n${tr.length} trades: ${w}W / ${l}L / ${be}BE (${Math.round(w/tr.length*100)}% win rate)\nNet P&L: ${fmtD(net)}\nBest trade: ${line(withD[0])}\nWorst trade: ${line(withD[withD.length-1])}\n\nBEHAVIOUR\nRules followed on ${rated.length?kept+' of '+rated.length:'no rated'} trades${brokenLoss?` (${brokenLoss} losses came from broken rules)`:''}\nMost common state: ${topEmo?topEmo[0]+' ('+topEmo[1]+'x)':'not logged'}\n${sArr.length?'Best setup: '+sArr[0][0]+' ('+sArr[0][1].w+'/'+sArr[0][1].n+' wins)':'Not enough repeat setups yet'}\n\nWHAT WORKED\n- \n\nWHAT TO FIX\n- \n\nONE FOCUS FOR NEXT WEEK\n- `;
+    const n={id:Date.now(),date:todayStr(),type:'weekly',title:`Weekly review ${sk} to ${ek}`,body,pinned:false};
+    S.notes.push(n);activeNoteId=n.id;noteFilter='all';noteQuery='';const ns=$('note-search');if(ns)ns.value='';save();navTo('notes');toast('Weekly review drafted.');
+  };
+  (function(){const h=document.querySelector('#view-notes .ph');const nb=h&&h.querySelector('.btn-pri');if(nb&&!$('btn-weekly')){const b=document.createElement('button');b.className='btn btn-sec';b.id='btn-weekly';b.textContent='Draft weekly review';b.onclick=weeklyReview;const w=document.createElement('div');w.style.cssText='display:flex;gap:8px';nb.parentNode.insertBefore(w,nb);w.appendChild(b);w.appendChild(nb);}})();
+
+  /* ── entry-hour analysis ── */
+  let hourChart=null;
+  function renderHour(){
+    const host=$('an-overview');if(!host)return;
+    let card=$('hour-card');
+    if(!card){card=document.createElement('div');card.id='hour-card';card.className='an-card hour-card';card.innerHTML='<div class="an-card-label">P&amp;L by entry hour ($, your local time)</div><div class="chart-h"><canvas id="ch-hour"></canvas></div><div id="hour-note" style="font-size:12px;color:var(--t2);margin-top:10px"></div>';host.appendChild(card);}
+    const by={};S.trades.forEach(t=>{if(!t.time||t.resultDollar==null)return;const h=parseInt(t.time.slice(0,2),10);if(isNaN(h))return;const o=by[h]||(by[h]={p:0,n:0,w:0});o.p+=t.resultDollar;o.n++;if(t.outcome==='win')o.w++;});
+    const hrs=Object.keys(by).map(Number).sort((a,b)=>a-b);
+    if(hourChart){try{hourChart.destroy()}catch(e){}hourChart=null;}
+    if(!hrs.length){$('hour-note').textContent='Log trades with an entry time to see this.';return;}
+    const fmtH=h=>(h%12||12)+(h<12?'a':'p');
+    const data=hrs.map(h=>+by[h].p.toFixed(2));
+    hourChart=new Chart($('ch-hour'),{type:'bar',data:{labels:hrs.map(fmtH),datasets:[{data,backgroundColor:data.map(v=>v>=0?'rgba(52,209,122,.55)':'rgba(240,96,93,.55)'),borderRadius:4}]},options:cOpts({pre:'$'})});
+    const best=hrs.reduce((a,b)=>by[b].p>by[a].p?b:a),worst=hrs.reduce((a,b)=>by[b].p<by[a].p?b:a);
+    $('hour-note').innerHTML=`Best hour: <b style="color:var(--green)">${fmtH(best)}</b> (${money(by[best].p)}, ${by[best].n} trades). ${by[worst].p<0?`Worst: <b style="color:var(--red)">${fmtH(worst)}</b> (${money(by[worst].p)}, ${by[worst].n} trades).`:''}`;
+  }
+  const _ra=renderAnalytics;
+  renderAnalytics=function(){_ra.apply(this,arguments);renderHour();};
+
+  /* ── shortcuts ── */
+  function ensureKb(){
+    if($('kb-modal'))return;
+    const o=document.createElement('div');o.className='overlay';o.id='kb-modal';
+    const rows=[['Search pages and actions','<kbd>⌘</kbd><kbd>K</kbd>'],['Log a trade','<kbd>N</kbd>'],['Go to dashboard / session / trades','<kbd>G</kbd><kbd>D</kbd> · <kbd>S</kbd> · <kbd>T</kbd>'],['Go to analytics / notes / prop hub','<kbd>G</kbd><kbd>A</kbd> · <kbd>N</kbd> · <kbd>P</kbd>'],['Hide figures','<kbd>⇧</kbd><kbd>P</kbd>'],['This list','<kbd>?</kbd>'],['Close any panel','<kbd>Esc</kbd>']];
+    o.innerHTML=`<div class="modal" style="width:440px"><div class="modal-h"><div class="modal-title">Keyboard shortcuts</div><button class="modal-close" onclick="document.getElementById('kb-modal').classList.remove('open')" aria-label="Close">&#10005;</button></div>${rows.map(r=>`<div class="kb-row"><span>${r[0]}</span><span>${r[1]}</span></div>`).join('')}</div>`;
+    document.body.appendChild(o);
+  }
+  window.openKb=function(){ensureKb();$('kb-modal').classList.add('open');};
+  let gWait=0;
+  document.addEventListener('keydown',e=>{
+    const typing=/INPUT|TEXTAREA|SELECT/.test((e.target||{}).tagName)||(e.target&&e.target.isContentEditable);
+    if(typing||e.metaKey||e.ctrlKey||e.altKey)return;
+    const k=e.key.toLowerCase();
+    if(e.key==='?'){e.preventDefault();openKb();return;}
+    if(gWait&&Date.now()-gWait<1200){gWait=0;const m={d:'dashboard',s:'session',t:'trades',a:'analytics',n:'notes',p:'prop',l:'log',i:'psychology'};if(m[k]){e.preventDefault();navTo(m[k]);}return;}
+    if(k==='g'&&!e.shiftKey){gWait=Date.now();return;}
+    if(k==='n'&&!e.shiftKey){e.preventDefault();navTo('log');}
+    if(e.key==='/'){const s=$('t-search');if(s&&document.getElementById('view-trades').classList.contains('active')){e.preventDefault();s.focus();}}
+  });
+  if(typeof PAL!=='undefined'){PAL.push(['Keyboard shortcuts','Help',()=>openKb()],['Export trades as CSV','Action',()=>exportCSV()],['Draft weekly review','Action',()=>weeklyReview()]);}
+  const hb=document.querySelector('.tb-right');if(hb&&!$('tb-help')){const b=document.createElement('button');b.className='tb-ico';b.id='tb-help';b.title='Keyboard shortcuts (?)';b.setAttribute('aria-label','Keyboard shortcuts');b.innerHTML='<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="3.5" width="13" height="9" rx="2"/><path d="M4.5 6.5h.01M7 6.5h.01M9.5 6.5h.01M12 6.5h.01M5 9.5h6"/></svg>';b.onclick=openKb;hb.insertBefore(b,hb.querySelector('.tb-log'));}
+
+  /* ── small fixes: Slate is a dark theme; keep "Jump to today" at the end of the toolbar ── */
+  (function(){
+    const i=THEMES.light.findIndex(t=>t.id==='slate');
+    if(i>-1){THEMES.dark.push(THEMES.light.splice(i,1)[0]);renderThemeGrid();}
+    const tb=document.querySelector('#view-trades .toolbar'),jb=tb&&[...tb.querySelectorAll('button')].find(b=>/Jump to today/.test(b.textContent));
+    if(jb)tb.appendChild(jb);
+  })();
+
+  /* ── preview mode: ?preview=<view> shows demo data in memory and never saves ── */
+  const pm=(location.search.match(/[?&]preview=([a-z]+)/)||[])[1];
+  if(pm){
+    save=function(){};
+    S.trades=[];seedDemo();
+    const td=todayStr();
+    S.trades.slice(0,3).forEach((t,i)=>{t.date=td;t.time=['09:35','10:10','13:05'][i];});
+    S.prop=[{id:1,firm:'Lucid Trading',name:'50K LucidDaily',size:50000,target:3000,maxDD:2000,daily:600,type:'trailing',start:''}];
+    S.sessions=[{id:1,date:td,time:'08:30',session:'new_york',focus:8,discipline:9,calm:7,confidence:8,patience:8,emotionalControl:9,notes:'Plan: OB at HTF levels.'}];
+    renderDash();go(pm);
+    const q=(location.search.match(/[?&]tab=([a-z]+)/)||[])[1];
+    if(q){const b=[...document.querySelectorAll('.an-sub-tab')].find(x=>/onclick="setAnTab\(this,'/.test(x.outerHTML)&&x.outerHTML.includes("'"+q+"'"));if(b)b.click();}
+    const o=(location.search.match(/[?&]open=([a-z]+)/)||[])[1];
+    if(o==='appear')openAppear();if(o==='edit')openEdit(S.trades[0].id);if(o==='kb')openKb();
+    if(o==='expand'){const id=S.trades[0].id;toggleExpand(id);}
+    const yy=(location.search.match(/[?&]y=(\d+)/)||[])[1];
+    if(yy)setTimeout(()=>window.scrollTo(0,+yy),1300);
+  }
+  // initial paint
+  if(document.getElementById('view-dashboard').classList.contains('active'))renderDash();
+})();
+
+/* v4: live shader visuals from the Taste Skill effects library */
+(function(){
+  const FX=window.TJFX; if(!FX) return;
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const MODES={
+    'fx-aurora':['aurora-curtains',{intensity:1.15,calm:.2,calmX:.5,calmY:.5,stars:.35,height:.8,speed:.05}],
+    'fx-mesh':['gradient-mesh',{}],
+    'fx-contour':['contour-lines',{}],
+    'fx-orb':['orb-sphere',{}],
+    'fx-rays':['god-rays',{}]
+  };
+  function pal(){
+    const cs=getComputedStyle(document.documentElement),g=n=>cs.getPropertyValue(n).trim();
+    return {bg:g('--bg'),surface:g('--s1'),ink:g('--t1'),muted:g('--t3'),accent:g('--accent'),accentInk:'#ffffff'};
+  }
+  let layer=null,cur=null;
+  function ensure(){
+    if(layer)return layer;
+    layer=document.createElement('div');layer.id='bgfx';layer.setAttribute('aria-hidden','true');
+    document.body.insertBefore(layer,document.body.firstChild);return layer;
+  }
+  function mountBg(m){
+    const L=ensure(),spec=MODES[m];
+    if(L.__fx){try{L.__fx.destroy()}catch(e){}}
+    if(L.__fluid){try{L.__fluid()}catch(e){}L.__fluid=null;}
+    L.innerHTML='';
+    if(m==='fx-fluid'&&window.fluidSimulation){
+      L.style.display='block';const c=document.createElement('canvas');c.setAttribute('aria-hidden','true');c.style.cssText='position:absolute;inset:0;width:100%;height:100%';L.appendChild(c);
+      try{L.__fluid=window.fluidSimulation(c);}catch(e){console.warn('fluid',e);}return;
+    }
+    if(!spec){L.style.display='none';return;}
+    L.style.display='block';
+    FX.mount(L,spec[0],{palette:pal(),params:spec[1],seed:7}).catch(e=>console.warn('bgfx',e));
+  }
+  const INKS=[['aurora','Aurora',{h:.5,s:.42,sat:.95},'linear-gradient(90deg,#22d3ee,#6366f1,#d946ef)'],['ember','Ember',{h:.96,s:.14,sat:.95},'linear-gradient(90deg,#ef4444,#f97316,#facc15)'],['emerald','Emerald',{h:.3,s:.25,sat:.9},'linear-gradient(90deg,#4ade80,#10b981,#14b8a6)'],['ocean','Ocean',{h:.5,s:.15,sat:.9},'linear-gradient(90deg,#22d3ee,#38bdf8,#3b82f6)'],['sunset','Sunset',{h:.83,s:.25,sat:.9},'linear-gradient(90deg,#d946ef,#f43f5e,#fb923c)'],['ice','Ice',{h:.56,s:.06,sat:.22},'linear-gradient(90deg,#e0f2fe,#94a3b8,#cbd5e1)']];
+  function curInk(){return (S.appearance&&S.appearance.ink)||'aurora';}
+  function applyInk(id,remount){const k=INKS.find(i=>i[0]===id)||INKS[0];window.FLUID_INK=k[2];document.querySelectorAll('.ink-sw').forEach(b=>b.classList.toggle('sel',b.dataset.ink===k[0]));if(remount&&cur==='fx-fluid')mountBg('fx-fluid');}
+  window.setInk=function(id){S.appearance=S.appearance||{};S.appearance.ink=id;applyInk(id,true);try{save()}catch(e){}};
+  applyInk(curInk(),false);
+  (function inkUI(){const p=document.getElementById('ap-bg');if(!p||p.querySelector('.ink-row'))return;const r=document.createElement('div');r.className='ink-row';r.innerHTML='<div class="ink-lbl">Fluid colours</div><div class="ink-sws">'+INKS.map(i=>`<button class="ink-sw" data-ink="${i[0]}" onclick="setInk('${i[0]}')" title="${i[1]}"><i style="background:${i[3]}"></i><span>${i[1]}</span></button>`).join('')+'</div>';p.insertBefore(r,p.firstChild);applyInk(curInk(),false);})();
+  window.fxBg=function(m){cur=m;mountBg(m);};
+  new MutationObserver(()=>{if(cur&&MODES[cur])mountBg(cur);}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+  /* hero card gets its own live scene */
+  function heroFx(){
+    const grid=document.getElementById('dash-grid'); if(!grid)return;
+    grid.querySelectorAll('.hero-fx').forEach(e=>{try{e.__fx&&e.__fx.destroy()}catch(_){}e.remove();});
+    const h=grid.querySelector('.pnl-hero'); if(!h)return;
+    const d=document.createElement('div');d.className='hero-fx';h.insertBefore(d,h.firstChild);
+    FX.mount(d,'aurora-curtains',{palette:pal(),params:{intensity:1.15,calm:.8,calmX:.15,calmY:.3,height:.95,stars:.2,speed:.07},seed:21}).catch(e=>console.warn('hero',e));
+  }
+  const rd=window.renderDash;
+  if(typeof rd==='function'){window.renderDash=function(){const r=rd.apply(this,arguments);try{heroFx()}catch(e){console.warn(e)}return r;};}
+  try{heroFx()}catch(e){}
+
+  /* splash orb */
+  const sp=document.getElementById('splash');
+  if(sp&&!reduce){const o=document.createElement('div');o.className='splash-fx';sp.insertBefore(o,sp.firstChild);
+    FX.mount(o,'orb-sphere',{palette:{bg:'#07080b',surface:'#0d0f13',ink:'#eef0f4',muted:'#737b89',accent:'#8b7cf6',accentInk:'#fff'},seed:3,params:{calm:0,orbX:.5,orbY:.5,size:.4}}).catch(()=>{});}
+  window.fxBg(document.documentElement.getAttribute('data-bg')||'fx-fluid');
+
+  /* intro: staggered spring-in, word-by-word greeting */
+  const de=document.documentElement;de.classList.add('intro');setTimeout(()=>de.classList.remove('intro'),3200);
+  function words(el,base,stag,dur,dy){if(!el||el.dataset.w)return;el.dataset.w=1;const t=el.textContent.trim().split(/\s+/);el.textContent='';t.forEach((w,i)=>{const s=document.createElement('span');s.className='wd';s.textContent=w;s.style.cssText=`display:inline-block;opacity:0;transform:translateY(${dy}px);transition:opacity ${dur}ms cubic-bezier(.215,.61,.355,1) ${base+i*stag}ms,transform ${dur}ms cubic-bezier(.215,.61,.355,1) ${base+i*stag}ms`;el.appendChild(s);el.appendChild(document.createTextNode(' '));});requestAnimationFrame(()=>requestAnimationFrame(()=>el.querySelectorAll('.wd').forEach(s=>{s.style.opacity=1;s.style.transform='none';})));}
+  setTimeout(()=>{const g=document.getElementById('dash-greet');words(g,480,85,720,26);},400);
+
+  /* ── motion layer ── */
+  const nav=document.getElementById('topnav');
+  let ind=null;
+  if(nav){ind=document.createElement('i');ind.className='nav-ind';nav.appendChild(ind);}
+  function moveInd(){
+    if(!nav||!ind)return;const a=nav.querySelector('.nav-btn.active');if(!a)return;
+    ind.style.width=a.offsetWidth+'px';ind.style.transform='translateX('+a.offsetLeft+'px)';
+  }
+  function trackInd(){const t0=performance.now();(function f(){moveInd();if(performance.now()-t0<650)requestAnimationFrame(f);})();}
+  const SEL='.sb-val,.pnl-number,.an-stat-val,.stat-val,.ts-val,.strip-val,.ds-val';
+  function countUp(root){
+    (root||document).querySelectorAll(SEL).forEach(el=>{
+      if(el.children.length||el.dataset.cu===el.textContent)return;
+      const m=el.textContent.match(/^([^0-9\-]*)(-?[\d,]*\.?\d+)(.*)$/);if(!m)return;
+      const raw=m[2],target=parseFloat(raw.replace(/,/g,''));if(!isFinite(target))return;
+      const dec=(raw.split('.')[1]||'').length,comma=raw.includes(','),pre=m[1],suf=m[3],txt=el.textContent;
+      const t0=performance.now(),D=900;
+      (function f(now){
+        const p=Math.min(1,(now-t0)/D),e=1-Math.pow(1-p,3),val=target*e;
+        let s=Math.abs(val).toFixed(dec);if(comma)s=Number(s).toLocaleString('en-US',{minimumFractionDigits:dec,maximumFractionDigits:dec});
+        el.textContent=pre+(val<0?'-':'')+s+suf;
+        if(p<1)requestAnimationFrame(f);else{el.textContent=txt;el.dataset.cu=txt;}
+      })(t0);
+    });
+  }
+  const g0=window.go;
+  if(typeof g0==='function'){
+    let vt;
+    window.go=function(v){
+      de.classList.add('vt');clearTimeout(vt);vt=setTimeout(()=>de.classList.remove('vt'),1400);
+      const r=g0.apply(this,arguments);trackInd();setTimeout(()=>countUp(document.querySelector('.view.active')),90);return r;
+    };
+  }
+  addEventListener('resize',moveInd);
+  setTimeout(()=>{moveInd();countUp(document.querySelector('.view.active'));},700);
+  /* spotlight glow that follows the cursor over cards */
+  document.addEventListener('pointermove',e=>{
+    const c=e.target.closest&&e.target.closest('.dcard,.an-card,.stat-box,.pcard,.mk-card,.h-card,.an-stat,.rate-block');
+    if(!c)return;const r=c.getBoundingClientRect();c.style.setProperty('--mx',(e.clientX-r.left)+'px');c.style.setProperty('--my',(e.clientY-r.top)+'px');
+  },{passive:true});
+})();
+
+/* v5: redesigned Analytics overview + extra dashboard widgets */
+(function(){
+  const $=id=>document.getElementById(id);
+  const P=x=>x.outcome==='win'?Math.abs(x.resultDollar||0):x.outcome==='loss'?-Math.abs(x.resultDollar||0):0;
+  const money=n=>(n<0?'-':n>0?'+':'')+'$'+Math.abs(Math.round(n)).toLocaleString('en-US');
+  const cls=n=>n>0?'pos':n<0?'neg':'';
+  const SES={london:'London',new_york:'New York',asian:'Asian'};
+  const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const key=x=>(x.date||'')+' '+(x.time||'');
+
+  function core(t){
+    const s=[...t].sort((a,b)=>key(a)<key(b)?-1:1);
+    const pn=s.map(P),n=s.length;
+    const wins=s.filter(x=>x.outcome==='win'),loss=s.filter(x=>x.outcome==='loss');
+    const gw=wins.reduce((a,x)=>a+P(x),0),gl=Math.abs(loss.reduce((a,x)=>a+P(x),0));
+    let c=0,peak=0,maxDD=0;const eq=[],dd=[];
+    pn.forEach(v=>{c+=v;eq.push(c);peak=Math.max(peak,c);dd.push(c-peak);maxDD=Math.min(maxDD,c-peak);});
+    const byDay={};s.forEach(x=>{if(x.date)byDay[x.date]=(byDay[x.date]||0)+P(x);});
+    const dk=Object.keys(byDay);
+    let bw=0,bl=0,cw=0,cl=0;s.forEach(x=>{if(x.outcome==='win'){cw++;cl=0;}else if(x.outcome==='loss'){cl++;cw=0;}else{cw=0;cl=0;}bw=Math.max(bw,cw);bl=Math.max(bl,cl);});
+    return{s,n,net:c,eq,dd,maxDD,wr:n?wins.length/n:0,wins:wins.length,losses:loss.length,gw,gl,pf:gl>0?gw/gl:(gw>0?Infinity:0),
+      avgW:wins.length?gw/wins.length:0,avgL:loss.length?gl/loss.length:0,exp:n?c/n:0,byDay,
+      bestDay:dk.length?dk.reduce((a,b)=>byDay[a]>=byDay[b]?a:b):null,worstDay:dk.length?dk.reduce((a,b)=>byDay[a]<=byDay[b]?a:b):null,bw,bl};
+  }
+  function group(t,fn){
+    const m={};t.forEach(x=>{const ks=[].concat(fn(x)).filter(k=>k!=null&&k!=='');ks.forEach(k=>{const g=m[k]||(m[k]={k,n:0,w:0,pnl:0});g.n++;if(x.outcome==='win')g.w++;g.pnl+=P(x);});});
+    return Object.values(m);
+  }
+  function spark(a,color){
+    if(!a||a.length<2)return'<svg class="ed-spark" viewBox="0 0 100 30"></svg>';
+    const mn=Math.min(...a),mx=Math.max(...a),r=(mx-mn)||1;
+    const pts=a.map((v,i)=>(i/(a.length-1)*100).toFixed(1)+','+(28-(v-mn)/r*26).toFixed(1));
+    return`<svg class="ed-spark" viewBox="0 0 100 30" preserveAspectRatio="none"><defs><linearGradient id="sg${color.replace(/\W/g,'')}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".35"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><polygon points="0,30 ${pts.join(' ')} 100,30" fill="url(#sg${color.replace(/\W/g,'')})"/><polyline points="${pts.join(' ')}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+  function ring(p,color){const d=Math.round(p*360);return`<div class="ed-ring" style="background:conic-gradient(${color} ${d}deg,rgba(255,255,255,.08) 0)"><span>${Math.round(p*100)}%</span></div>`;}
+  function bars(rows,fmtLbl){
+    if(!rows.length)return'<div class="ed-empty">Not enough data yet</div>';
+    const mx=Math.max(...rows.map(r=>Math.abs(r.pnl)),1);
+    return rows.map(r=>`<div class="ed-bar"><div class="ed-bar-top"><span>${fmtLbl?fmtLbl(r.k):r.k}</span><b class="${cls(r.pnl)}">${money(r.pnl)}</b></div><div class="ed-track"><i class="${r.pnl>=0?'g':'r'}" style="width:${Math.max(4,Math.abs(r.pnl)/mx*100)}%"></i></div><div class="ed-bar-sub">${r.n} trade${r.n===1?'':'s'} · ${Math.round(r.w/r.n*100)}% win</div></div>`).join('');
+  }
+  function insights(t,m){
+    const out=[];if(!t.length)return out;
+    const by=(fn,min)=>group(t,fn).filter(g=>g.n>=(min||2)).sort((a,b)=>b.pnl-a.pnl);
+    const su=by(x=>x.setups||[]);
+    if(su.length){const b=su[0];if(b.pnl>0)out.push({tone:'good',text:`<b>${b.k}</b> is your best setup: ${money(b.pnl)} over ${b.n} trades at ${Math.round(b.w/b.n*100)}% win rate.`});
+      const w=su[su.length-1];if(su.length>1&&w.pnl<0)out.push({tone:'warn',text:`<b>${w.k}</b> is costing you ${money(w.pnl)} across ${w.n} trades. Tighten the criteria or skip it.`});}
+    const se=by(x=>x.session,1);if(se.length&&se[0].pnl>0)out.push({tone:'good',text:`Your best session is <b>${SES[se[0].k]||se[0].k}</b> (${money(se[0].pnl)}).`});
+    const dy=by(x=>x.date?DAYS[new Date(x.date+'T12:00:00').getDay()]:null,1);
+    if(dy.length>1){const w=dy[dy.length-1];if(w.pnl<0)out.push({tone:'warn',text:`<b>${w.k}</b> is your weakest weekday at ${money(w.pnl)}.`});}
+    const hr=by(x=>x.time?x.time.slice(0,2):null,2);if(hr.length&&hr[0].pnl>0)out.push({tone:'info',text:`You trade best around <b>${hr[0].k}:00</b> (${money(hr[0].pnl)} across ${hr[0].n} trades).`});
+    const rf=t.filter(x=>x.rulesFollowed===true),rb=t.filter(x=>x.rulesFollowed===false);
+    if(rf.length&&rb.length){const a=rf.reduce((s,x)=>s+P(x),0)/rf.length,b=rb.reduce((s,x)=>s+P(x),0)/rb.length;
+      out.push({tone:a>b?'good':'warn',text:`Trades where you kept your rules average <b>${money(a)}</b>; trades where you broke them average <b>${money(b)}</b>.`});}
+    const em=by(x=>x.emotion,2);if(em.length>1){const a=em[0],b=em[em.length-1];out.push({tone:'info',text:`You do best when <b>${a.k}</b> (${money(a.pnl/a.n)} per trade) and worst when <b>${b.k}</b> (${money(b.pnl/b.n)} per trade).`});}
+    if(m.bl>=3)out.push({tone:'warn',text:`Your longest losing run is <b>${m.bl}</b> in a row. Set a stop-trading rule after 2 losses.`});
+    if(m.bw>=3)out.push({tone:'good',text:`Your longest winning run is <b>${m.bw}</b> trades.`});
+    return out;
+  }
+  const ICON={good:'#34d17a',warn:'#f0605d',info:'#7aa2ff'};
+  const insHTML=(arr,max)=>arr.length?arr.slice(0,max||8).map(i=>`<div class="ed-ins"><i style="background:${ICON[i.tone]}"></i><span>${i.text}</span></div>`).join(''):'<div class="ed-empty">Log a few more trades and insights will show up here.</div>';
+
+  let eqChart=null;
+  function renderEdge(){
+    const root=$('ed-root');if(!root)return;
+    const t=(typeof S!=='undefined'&&S.trades)||[];
+    if(!t.length){root.innerHTML='<div class="an-card ed-empty big">No trades yet. Log or import some and your analytics will fill in here.</div>';return;}
+    const m=core(t);
+    const pfT=m.pf===Infinity?'∞':m.pf.toFixed(2);
+    const g='#34d17a',r='#f0605d';
+    const kpi=(l,v,sub,vis,c)=>`<div class="an-card ed-kpi"><div class="ed-kl">${l}</div><div class="ed-kv ${c||''}">${v}</div><div class="ed-ks">${sub}</div>${vis||''}</div>`;
+    const sesRows=group(t,x=>x.session).sort((a,b)=>b.pnl-a.pnl);
+    const dayRows=group(t,x=>x.date?DAYS[new Date(x.date+'T12:00:00').getDay()]:null).sort((a,b)=>b.pnl-a.pnl);
+    const setRows=group(t,x=>x.setups||[]).sort((a,b)=>b.pnl-a.pnl);
+    const hrRows=group(t,x=>x.time?x.time.slice(0,2)+':00':null).sort((a,b)=>b.pnl-a.pnl);
+    const sorted=[...m.s].sort((a,b)=>P(b)-P(a));
+    const row=x=>`<div class="ed-tr"><span>${x.date||''}</span><b>${x.symbol||'—'}</b><em class="${x.direction==='long'?'pos':'neg'}">${x.direction==='long'?'Long':'Short'}</em><span class="${cls(P(x))} ed-tp">${money(P(x))}</span></div>`;
+    const dots=m.s.slice(-40).map(x=>`<div class="s-dot ${x.outcome}" title="${x.date} ${x.outcome}"></div>`).join('');
+    root.innerHTML=`
+    <div class="ed-kpis">
+      ${kpi('Net P&L',money(m.net),m.n+' trades',spark(m.eq,m.net>=0?g:r),cls(m.net))}
+      ${kpi('Win rate',Math.round(m.wr*100)+'%',m.wins+'W / '+m.losses+'L',ring(m.wr,g))}
+      ${kpi('Profit factor',pfT,'$'+Math.round(m.gw)+' won / $'+Math.round(m.gl)+' lost','',m.pf>=1?'pos':'neg')}
+      ${kpi('Expectancy',money(m.exp),'per trade',spark(m.s.map(P),'#7aa2ff'),cls(m.exp))}
+      ${kpi('Avg win / loss',m.avgL?(m.avgW/m.avgL).toFixed(2)+'R':'—',money(m.avgW)+' / -$'+Math.round(m.avgL),'',m.avgW>=m.avgL?'pos':'')}
+      ${kpi('Max drawdown',money(m.maxDD),'peak to trough',spark(m.dd,r),'neg')}
+    </div>
+    <div class="ed-row2">
+      <div class="an-card"><div class="ed-ch"><div class="an-card-label">Equity curve</div><div class="ed-legend"><i class="g"></i>Equity<i class="r"></i>Drawdown</div></div><div class="ed-eq"><canvas id="ed-eq"></canvas></div></div>
+      <div class="an-card"><div class="an-card-label">What the data says</div><div class="ed-ins-list">${insHTML(insights(t,m),6)}</div></div>
+    </div>
+    <div class="ed-row4">
+      <div class="an-card"><div class="an-card-label">By setup</div>${bars(setRows)}</div>
+      <div class="an-card"><div class="an-card-label">By session</div>${bars(sesRows,k=>SES[k]||k)}</div>
+      <div class="an-card"><div class="an-card-label">By weekday</div>${bars(dayRows)}</div>
+      <div class="an-card"><div class="an-card-label">By hour</div>${bars(hrRows.slice(0,6))}</div>
+    </div>
+    <div class="ed-row3">
+      <div class="an-card"><div class="an-card-label">Best trades</div>${sorted.slice(0,4).map(row).join('')}</div>
+      <div class="an-card"><div class="an-card-label">Worst trades</div>${sorted.slice(-4).reverse().map(row).join('')}</div>
+      <div class="an-card"><div class="an-card-label">Records</div>
+        <div class="ed-rec"><span>Best day</span><b class="pos">${m.bestDay?m.bestDay+'  '+money(m.byDay[m.bestDay]):'—'}</b></div>
+        <div class="ed-rec"><span>Worst day</span><b class="neg">${m.worstDay?m.worstDay+'  '+money(m.byDay[m.worstDay]):'—'}</b></div>
+        <div class="ed-rec"><span>Longest win streak</span><b>${m.bw}</b></div>
+        <div class="ed-rec"><span>Longest loss streak</span><b>${m.bl}</b></div>
+        <div class="ed-label2">Last ${Math.min(40,m.n)} trades</div><div class="streak-dots">${dots}</div>
+      </div>
+    </div>`;
+    if(eqChart){try{eqChart.destroy()}catch(e){}eqChart=null;}
+    const cv=$('ed-eq');if(cv&&window.Chart){
+      const ctx=cv.getContext('2d');const gr=ctx.createLinearGradient(0,0,0,260);gr.addColorStop(0,'rgba(52,209,122,.35)');gr.addColorStop(1,'rgba(52,209,122,0)');
+      eqChart=new Chart(cv,{type:'line',data:{labels:m.s.map(x=>x.date||''),datasets:[
+        {data:m.eq,borderColor:g,backgroundColor:gr,fill:true,tension:.35,pointRadius:0,borderWidth:2,pointHoverRadius:4},
+        {data:m.dd,borderColor:'rgba(240,96,93,.8)',backgroundColor:'rgba(240,96,93,.12)',fill:true,tension:.35,pointRadius:0,borderWidth:1.2}]},
+        options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+money(c.parsed.y)}}},
+        scales:{x:{grid:{display:false},ticks:{color:'#7d8594',maxTicksLimit:6,font:{size:10}},border:{display:false}},y:{grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#7d8594',font:{size:10},callback:v=>'$'+v},border:{display:false}}}}});
+    }
+  }
+  /* mount into Analytics overview */
+  const ov=$('an-overview');
+  if(ov&&!$('ed-root')){const d=document.createElement('div');d.id='ed-root';ov.appendChild(d);}
+  const ra=window.renderAnalytics;
+  if(typeof ra==='function')window.renderAnalytics=function(){const r=ra.apply(this,arguments);try{renderEdge()}catch(e){console.warn('edge',e)}return r;};
+
+  /* ── extra dashboard widgets ── */
+  function monthKey(d){return d.toISOString().slice(0,7);}
+  function dashExtra(){
+    const grid=$('dash-grid');if(!grid)return;
+    let ex=$('dash-extra');if(!ex){ex=document.createElement('div');ex.id='dash-extra';grid.parentNode.insertBefore(ex,grid.nextSibling);}
+    const cs=getComputedStyle(grid);ex.style.margin=cs.margin;ex.style.padding=cs.padding;ex.style.maxWidth=cs.maxWidth;ex.style.marginTop='16px';
+    const t=(typeof S!=='undefined'&&S.trades)||[];if(!t.length){ex.innerHTML='';return;}
+    const m=core(t);
+    const now=new Date(),mk=monthKey(now);
+    const monthPnl=t.filter(x=>(x.date||'').slice(0,7)===mk).reduce((a,x)=>a+P(x),0);
+    const goal=+(S.goal)||2000;const pct=Math.max(0,Math.min(1,monthPnl/goal));
+    // activity grid: last 18 weeks
+    const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+    const start=new Date(today);start.setDate(start.getDate()-((today.getDay()+6)%7)-17*7);
+    const mx=Math.max(1,...Object.values(m.byDay).map(Math.abs));
+    let cells='';
+    for(let w=0;w<18;w++){let col='';for(let d=0;d<7;d++){const dt=new Date(start);dt.setDate(start.getDate()+w*7+d);const ds=dt.toISOString().slice(0,10);const v=m.byDay[ds];const future=dt>today;
+      let bg='rgba(255,255,255,.05)';if(v!==undefined){const a=.25+Math.min(1,Math.abs(v)/mx)*.7;bg=v>=0?`rgba(52,209,122,${a})`:`rgba(240,96,93,${a})`;}
+      col+=`<i title="${ds}${v!==undefined?'  '+money(v):''}" style="background:${bg};${future?'opacity:.25':''}"></i>`;}cells+=`<div>${col}</div>`;}
+    const tradedDays=Object.keys(m.byDay).length;
+    const setRows=group(t,x=>x.setups||[]).sort((a,b)=>b.pnl-a.pnl).slice(0,4);
+    const ins=insights(t,m);
+    ex.innerHTML=`<div class="ed-dash">
+      <div class="dcard ed-w"><div class="an-card-label">Monthly goal</div>
+        <div class="ed-goal"><div class="ed-ring big" style="background:conic-gradient(var(--accent) ${Math.round(pct*360)}deg,rgba(255,255,255,.08) 0)"><span>${Math.round(pct*100)}%</span></div>
+        <div><div class="ed-kv ${cls(monthPnl)}">${money(monthPnl)}</div><div class="ed-ks">of $${goal.toLocaleString('en-US')} target</div><button class="btn btn-sec ed-small" onclick="editGoal()">Set goal</button></div></div></div>
+      <div class="dcard ed-w ed-wide"><div class="an-card-label">Activity · last 18 weeks <span class="ed-dim">${tradedDays} trading days</span></div><div class="ed-heat">${cells}</div></div>
+      <div class="dcard ed-w"><div class="an-card-label">Top setups</div>${bars(setRows)}</div>
+      <div class="dcard ed-w ed-wide"><div class="an-card-label">Insights</div><div class="ed-ins-list">${insHTML(ins,4)}</div></div>
+    </div>`;
+  }
+  window.editGoal=function(){const v=prompt('Monthly profit goal ($)',(S.goal||2000));if(v===null)return;const n=parseFloat(v);if(isFinite(n)&&n>0){S.goal=n;try{save()}catch(e){}dashExtra();}};
+  const rd=window.renderDash;
+  if(typeof rd==='function')window.renderDash=function(){const r=rd.apply(this,arguments);try{dashExtra()}catch(e){console.warn('dx',e)}return r;};
+  try{dashExtra()}catch(e){}
+  try{if($('view-analytics')&&$('view-analytics').classList.contains('active'))renderEdge();}catch(e){}
+  setTimeout(()=>{try{dashExtra()}catch(e){}try{if($('view-analytics').classList.contains('active'))renderEdge();}catch(e){}},900);
+})();
+
+/* v6: richer Prop Hub */
+(function(){
+  const $=id=>document.getElementById(id);
+  const money=v=>(v<0?'-$':'$')+Math.abs(Math.round(v)).toLocaleString('en-US');
+  const sgn=v=>(v>0?'+':'')+money(v);
+  const cls=v=>v>0?'pos':v<0?'neg':'';
+  let ch1=null,ch2=null;
+  const DEF_RULES=['Max 2 losing trades, then stop','Risk the same size on every trade','No trading through red-folder news','Stop at the daily loss limit, no exceptions','Journal every trade before the next one'];
+
+  function acct(a){
+    const tr=S.trades.filter(t=>t.resultDollar!=null&&(!a.start||t.date>=a.start)).sort((x,y)=>(x.date+(x.time||'')).localeCompare(y.date+(y.time||'')));
+    let eq=0,peak=0;const series=[],floor=[],byDay={};
+    tr.forEach(t=>{eq+=t.resultDollar;peak=Math.max(peak,eq);series.push(eq);floor.push(a.type==='static'?-a.maxDD:peak-a.maxDD);byDay[t.date]=(byDay[t.date]||0)+t.resultDollar;});
+    const days=Object.keys(byDay).sort();
+    const vals=days.map(d=>byDay[d]);
+    const ddNow=a.type==='static'?Math.max(0,-eq):Math.max(0,peak-eq);
+    return{tr,eq,peak,series,floor,byDay,days,vals,ddNow,best:vals.length?Math.max(...vals):0,avg:vals.length?eq/vals.length:0,labels:tr.map(t=>t.date)};
+  }
+  function addBiz(d,n){const x=new Date(d);while(n>0){x.setDate(x.getDate()+1);const w=x.getDay();if(w!==0&&w!==6)n--;}return x;}
+
+  function render(){
+    const wrap=document.querySelector('#view-prop .trades-wrap');if(!wrap)return;
+    let ex=$('prop-extra');if(!ex){ex=document.createElement('div');ex.id='prop-extra';wrap.appendChild(ex);}
+    if(ch1){try{ch1.destroy()}catch(e){}ch1=null;}if(ch2){try{ch2.destroy()}catch(e){}ch2=null;}
+    const list=S.prop||[];if(!list.length){ex.innerHTML='';return;}
+    const A=list.map(a=>({a,m:acct(a)}));
+    const main=A[0];const a=main.a,m=main.m;
+    const totalSize=list.reduce((s,x)=>s+(x.size||0),0),totalPnl=A.reduce((s,x)=>s+x.m.eq,0);
+    const toTarget=a.target?Math.max(0,a.target-m.eq):0;
+    const daysLeft=a.target&&m.avg>0?Math.ceil(toTarget/m.avg):null;
+    const eta=daysLeft!==null?addBiz(new Date(),daysLeft):null;
+    const need=a.target&&m.days.length?(toTarget/Math.max(1,10)):0;
+    const consT=+(S.propCons)||40;
+    const consPct=m.eq>0?m.best/m.eq*100:0;
+    const consOk=consPct<=consT;
+    const rules=(S.propRules=S.propRules||DEF_RULES.map(t=>({t,d:false})));
+    const kp=(l,v,s,c)=>`<div class="an-card ed-kpi pk"><div class="ed-kl">${l}</div><div class="ed-kv ${c||''}">${v}</div><div class="ed-ks">${s}</div></div>`;
+    ex.innerHTML=`
+    <div class="ed-kpis pk-kpis">
+      ${kp('Accounts',list.length,money(totalSize)+' total size')}
+      ${kp('Combined P&L',sgn(totalPnl),'across all accounts',cls(totalPnl))}
+      ${kp('Distance to target',a.target?money(toTarget):'—',a.target?Math.round(Math.min(100,m.eq/a.target*100))+'% complete':'no target set')}
+      ${kp('Drawdown room',a.maxDD?money(Math.max(0,a.maxDD-m.ddNow)):'—',a.maxDD?money(m.ddNow)+' used':'no limit set',a.maxDD&&m.ddNow/a.maxDD>.6?'neg':'pos')}
+    </div>
+    <div class="ed-row2">
+      <div class="an-card"><div class="ed-ch"><div class="an-card-label">${a.firm} · equity vs rules</div><div class="ed-legend"><i style="background:var(--accent)"></i>Equity<i class="g"></i>Target<i class="r"></i>Drawdown floor</div></div><div class="ed-eq"><canvas id="pk-eq"></canvas></div></div>
+      <div class="an-card"><div class="an-card-label">Projection</div>
+        <div class="pk-proj">${daysLeft!==null?`<div class="ed-kv">${daysLeft}<small> trading days</small></div><div class="ed-ks">to reach ${money(a.target)} at your average of ${sgn(m.avg)} per day</div><div class="pk-eta">Estimated ${eta.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</div>`:`<div class="ed-ks">Set a profit target and keep trading green days to see a projection.</div>`}</div>
+        <div class="ed-label2" style="margin-top:22px">Consistency <span class="ed-dim">best day ÷ total profit</span></div>
+        <div class="ed-bar-top"><span>${m.eq>0?consPct.toFixed(0)+'%':'—'}</span><b class="${consOk?'pos':'neg'}">${m.eq>0?(consOk?'Within '+consT+'% limit':'Over '+consT+'% limit'):''}</b></div>
+        <div class="ed-track"><i class="${consOk?'g':'r'}" style="width:${Math.min(100,consPct/Math.max(consT,1)*100*.5)}%"></i></div>
+        <button class="btn btn-sec ed-small" onclick="propCons()">Edit limit (${consT}%)</button>
+        <div class="ed-ks" style="margin-top:8px">Many firms cap how much one day can contribute to your profit. Check your own firm's rule and set the limit here.</div>
+      </div>
+    </div>
+    <div class="ed-row2 pk-row2">
+      <div class="an-card"><div class="ed-ch"><div class="an-card-label">Daily P&L${a.daily?' vs daily loss limit':''}</div></div><div class="ed-eq" style="height:210px"><canvas id="pk-day"></canvas></div></div>
+      <div class="an-card"><div class="ed-ch"><div class="an-card-label">My rules</div><button class="btn btn-sec ed-small" style="margin:0" onclick="propRuleAdd()">+ Add</button></div>
+        <div class="pk-rules">${rules.map((r,i)=>`<label class="pk-rule ${r.d?'done':''}"><input type="checkbox" ${r.d?'checked':''} onchange="propRuleToggle(${i})"><span class="pk-box"></span><em>${r.t.replace(/</g,'&lt;')}</em><button onclick="event.preventDefault();propRuleDel(${i})" title="Remove">×</button></label>`).join('')}</div>
+        <button class="btn btn-sec ed-small" onclick="propRuleReset()">Reset for today</button>
+      </div>
+    </div>`;
+    if(window.Chart){
+      const e=$('pk-eq');if(e&&m.series.length){
+        const ctx=e.getContext('2d'),g=ctx.createLinearGradient(0,0,0,260);g.addColorStop(0,'rgba(139,124,246,.4)');g.addColorStop(1,'rgba(139,124,246,0)');
+        const ac=getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()||'#8b7cf6';
+        const ds=[{data:m.series,borderColor:ac,backgroundColor:g,fill:true,tension:.3,pointRadius:0,borderWidth:2}];
+        if(a.target)ds.push({data:m.series.map(()=>a.target),borderColor:'rgba(52,209,122,.8)',borderDash:[6,5],pointRadius:0,borderWidth:1.3,fill:false});
+        if(a.maxDD)ds.push({data:m.floor,borderColor:'rgba(240,96,93,.85)',borderDash:[6,5],pointRadius:0,borderWidth:1.3,fill:false,stepped:a.type==='static'?false:'before'});
+        ch1=new Chart(e,{type:'line',data:{labels:m.labels,datasets:ds},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false}},scales:{x:{grid:{display:false},ticks:{color:'#7d8594',maxTicksLimit:6,font:{size:10}},border:{display:false}},y:{grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#7d8594',font:{size:10},callback:v=>'$'+v},border:{display:false}}}}});
+      }
+      const d=$('pk-day');if(d&&m.vals.length){
+        const days=m.days.slice(-20),vals=m.vals.slice(-20);
+        const ds=[{type:'bar',data:vals,backgroundColor:vals.map(v=>v>=0?'rgba(52,209,122,.65)':'rgba(240,96,93,.65)'),borderRadius:5}];
+        if(a.daily)ds.push({type:'line',data:vals.map(()=>-a.daily),borderColor:'rgba(240,96,93,.8)',borderDash:[6,5],pointRadius:0,borderWidth:1.3});
+        ch2=new Chart(d,{data:{labels:days.map(x=>x.slice(5)),datasets:ds},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{display:false},ticks:{color:'#7d8594',font:{size:10}},border:{display:false}},y:{grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#7d8594',font:{size:10},callback:v=>'$'+v},border:{display:false}}}}});
+      }
+    }
+  }
+  window.propCons=function(){const v=prompt('Max share of total profit one day may account for (%)',S.propCons||40);if(v===null)return;const n=parseFloat(v);if(isFinite(n)&&n>0&&n<=100){S.propCons=n;try{save()}catch(e){}render();}};
+  window.propRuleToggle=function(i){S.propRules[i].d=!S.propRules[i].d;try{save()}catch(e){}render();};
+  window.propRuleDel=function(i){S.propRules.splice(i,1);try{save()}catch(e){}render();};
+  window.propRuleAdd=function(){const t=prompt('New rule');if(!t||!t.trim())return;S.propRules.push({t:t.trim(),d:false});try{save()}catch(e){}render();};
+  window.propRuleReset=function(){S.propRules.forEach(r=>r.d=false);try{save()}catch(e){}render();};
+  const rp=window.renderProp;
+  if(typeof rp==='function')window.renderProp=function(){const r=rp.apply(this,arguments);try{render()}catch(e){console.warn('prop',e)}return r;};
+  setTimeout(()=>{try{if($('view-prop').classList.contains('active'))render();}catch(e){}},900);
+})();
+
+/* v7: Risk & R tab (replaces the sparse R Distribution page) */
+(function(){
+  const $=id=>document.getElementById(id);
+  const money=v=>(v<0?'-$':v>0?'+$':'$')+Math.abs(Math.round(v)).toLocaleString('en-US');
+  const cls=v=>v>0?'pos':v<0?'neg':'';
+  const P=x=>x.outcome==='win'?Math.abs(x.resultDollar||0):x.outcome==='loss'?-Math.abs(x.resultDollar||0):0;
+  let c1=null,c2=null,c3=null,c4=null;
+  const R=x=>x.outcome==='loss'?-1:x.outcome==='win'?(x.rr>0?+x.rr:null):0;
+  const tab=[...document.querySelectorAll('.an-sub-tab')].find(b=>/R Distribution/.test(b.textContent));
+  if(tab)tab.textContent='Risk & R';
+  const root=$('an-rdist');
+  if(root&&!$('rd-root')){const d=document.createElement('div');d.id='rd-root';root.appendChild(d);}
+  const axis={grid:{display:false},ticks:{color:'#7d8594',font:{size:10}},border:{display:false}};
+  const yax=(p)=>({grid:{color:'rgba(255,255,255,.05)'},ticks:{color:'#7d8594',font:{size:10},callback:v=>(p||'')+v},border:{display:false}});
+  function kill(){[c1,c2,c3,c4].forEach(c=>{if(c)try{c.destroy()}catch(e){}});c1=c2=c3=c4=null;}
+
+  function render(){
+    const el=$('rd-root');if(!el)return;kill();
+    const t=(typeof S!=='undefined'&&S.trades)||[];
+    if(!t.length){el.innerHTML='<div class="an-card ed-empty big">Log some trades to see your risk profile.</div>';return;}
+    const s=[...t].sort((a,b)=>((a.date||'')+(a.time||''))<((b.date||'')+(b.time||''))?-1:1);
+    const rs=s.map(R);const known=rs.filter(v=>v!==null);
+    const wins=s.filter(x=>x.outcome==='win'),loss=s.filter(x=>x.outcome==='loss');
+    const wr=s.length?wins.length/s.length:0;
+    const wR=wins.map(R

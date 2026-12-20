@@ -1,0 +1,59 @@
+).filter(v=>v!==null);
+    const avgWR=wR.length?wR.reduce((a,b)=>a+b,0)/wR.length:0;
+    const bestR=wR.length?Math.max(...wR):0;
+    const expR=known.length?known.reduce((a,b)=>a+b,0)/known.length:0;
+    const be=wr>0?(1-wr)/wr:null;
+    const avgW=wins.length?wins.reduce((a,x)=>a+P(x),0)/wins.length:0;
+    const avgL=loss.length?Math.abs(loss.reduce((a,x)=>a+P(x),0))/loss.length:0;
+    const maxL=loss.length?Math.max(...loss.map(x=>Math.abs(P(x)))):0;
+    const maxW=wins.length?Math.max(...wins.map(P)):0;
+    const kp=(l,v,sub,c)=>`<div class="an-card ed-kpi pk"><div class="ed-kl">${l}</div><div class="ed-kv ${c||''}">${v}</div><div class="ed-ks">${sub}</div></div>`;
+    const need=be===null?'—':be.toFixed(2)+'R';
+    const verdict=be===null?'':(avgWR>=be?`Your average winner (${avgWR.toFixed(2)}R) is above the ${need} you need at a ${Math.round(wr*100)}% win rate. That is a positive edge.`:`At a ${Math.round(wr*100)}% win rate you need winners averaging ${need}, but yours average ${avgWR.toFixed(2)}R. Let winners run or be pickier.`);
+    el.innerHTML=`<div id="rd-in" style="display:flex;flex-direction:column;gap:16px">
+      <div class="ed-kpis pk-kpis">
+        ${kp('Average winner',avgWR?avgWR.toFixed(2)+'R':'—','across '+wR.length+' winners with R logged','pos')}
+        ${kp('Best trade',bestR?bestR.toFixed(1)+'R':'—',money(maxW)+' biggest win','pos')}
+        ${kp('Expectancy',known.length?(expR>=0?'+':'')+expR.toFixed(2)+'R':'—','per trade, losses counted as -1R',cls(expR))}
+        ${kp('Break-even R',need,'needed at your win rate')}
+      </div>
+      <div class="ed-row2">
+        <div class="an-card"><div class="ed-ch"><div class="an-card-label">R multiple distribution</div><div class="ed-ks">${known.length} trades</div></div><div class="ed-eq" style="height:250px"><canvas id="rd-hist"></canvas></div></div>
+        <div class="an-card"><div class="an-card-label">Risk profile</div>
+          <div class="ed-rec"><span>Average win</span><b class="pos">${money(avgW)}</b></div>
+          <div class="ed-rec"><span>Average loss</span><b class="neg">-$${Math.round(avgL)}</b></div>
+          <div class="ed-rec"><span>Payoff ratio</span><b>${avgL?(avgW/avgL).toFixed(2):'—'}</b></div>
+          <div class="ed-rec"><span>Biggest loss</span><b class="neg">-$${Math.round(maxL)}</b></div>
+          <div class="ed-rec"><span>Win / loss count</span><b>${wins.length} / ${loss.length}</b></div>
+          <div class="ed-ins" style="margin-top:16px"><i style="background:${be!==null&&avgWR>=be?'#34d17a':'#f0605d'}"></i><span>${verdict||'Not enough data.'}</span></div>
+        </div>
+      </div>
+      <div class="ed-row2">
+        <div class="an-card"><div class="ed-ch"><div class="an-card-label">Cumulative R</div></div><div class="ed-eq" style="height:220px"><canvas id="rd-cum"></canvas></div></div>
+        <div class="an-card"><div class="ed-ch"><div class="an-card-label">P&L per trade ($)</div></div><div class="ed-eq" style="height:220px"><canvas id="rd-pnl"></canvas></div></div>
+      </div>
+    </div>`;
+    if(!window.Chart)return;
+    // R histogram (ordered)
+    const bins=[['≤ -2',v=>v<=-1.5],['-1R',v=>v>-1.5&&v<-0.25],['0R',v=>v>=-0.25&&v<=0.25],['0.25–1R',v=>v>0.25&&v<1],['1–2R',v=>v>=1&&v<2],['2–3R',v=>v>=2&&v<3],['3R+',v=>v>=3]];
+    const counts=bins.map(b=>known.filter(b[1]).length);
+    c1=new Chart($('rd-hist'),{type:'bar',data:{labels:bins.map(b=>b[0]),datasets:[{data:counts,backgroundColor:bins.map((b,i)=>i<=1?'rgba(240,96,93,.7)':i===2?'rgba(150,160,180,.5)':'rgba(52,209,122,.7)'),borderRadius:6}]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+c.parsed.y+' trades'}}},scales:{x:axis,y:{...yax(),ticks:{color:'#7d8594',font:{size:10},precision:0}}}}});
+    // cumulative R
+    let c=0;const cum=known.map(v=>(c+=v));
+    const cx=$('rd-cum').getContext('2d'),g=cx.createLinearGradient(0,0,0,220);g.addColorStop(0,'rgba(122,162,255,.35)');g.addColorStop(1,'rgba(122,162,255,0)');
+    c2=new Chart($('rd-cum'),{type:'line',data:{labels:cum.map((_,i)=>i+1),datasets:[{data:cum,borderColor:'#7aa2ff',backgroundColor:g,fill:true,tension:.3,pointRadius:0,borderWidth:2}]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+c.parsed.y.toFixed(1)+'R'}}},scales:{x:{...axis,ticks:{color:'#7d8594',maxTicksLimit:8,font:{size:10}}},y:yax()}}});
+    // P&L per trade
+    const pn=s.map(P);
+    c3=new Chart($('rd-pnl'),{type:'bar',data:{labels:s.map((x,i)=>i+1),datasets:[{data:pn,backgroundColor:pn.map(v=>v>=0?'rgba(52,209,122,.65)':'rgba(240,96,93,.65)'),borderRadius:4}]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{title:i=>s[i[0].dataIndex].date,label:c=>' '+money(c.parsed.y)}}},scales:{x:{...axis,ticks:{color:'#7d8594',maxTicksLimit:10,font:{size:10}}},y:yax('$')}}});
+  }
+  const rr=window.renderRDist;
+  window.renderRDist=function(){try{if(typeof rr==='function')rr.apply(this,arguments)}catch(e){}try{render()}catch(e){console.warn('rd',e)}};
+  setTimeout(()=>{try{if($('an-rdist').classList.contains('active'))render();}catch(e){}},900);
+})();
+
+</script>
+</body>
+</html>

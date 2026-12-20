@@ -1,0 +1,732 @@
+ground:radial-gradient(ellipse 60% 38% at 50% -6%,color-mix(in srgb,var(--accent) 16%,transparent),transparent 72%),radial-gradient(ellipse 40% 30% at 100% 100%,color-mix(in srgb,var(--accent) 7%,transparent),transparent 70%);}
+body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;background-image:radial-gradient(rgba(255,255,255,.085) 1px,transparent 1.3px);background-size:26px 26px;-webkit-mask-image:radial-gradient(ellipse 85% 65% at 50% 0%,#000 15%,transparent 78%);mask-image:radial-gradient(ellipse 85% 65% at 50% 0%,#000 15%,transparent 78%);}
+html[data-bg="stars"] body::after{display:none;}
+html[data-bg="stars"] #stars{opacity:1;}
+html[data-bg="grid"] #stars{display:none;}
+html[data-bg="aurora"] #stars{opacity:.3;}
+html[data-bg="aurora"] body::after{opacity:.5;}
+html[data-bg="aurora"] body::before{background:radial-gradient(ellipse 50% 40% at 20% 0%,color-mix(in srgb,var(--accent) 30%,transparent),transparent 70%),radial-gradient(ellipse 45% 40% at 85% 10%,rgba(56,189,248,.16),transparent 70%),radial-gradient(ellipse 50% 35% at 60% 100%,color-mix(in srgb,var(--accent) 14%,transparent),transparent 70%);animation:aur 18s ease-in-out infinite alternate;}
+@keyframes aur{to{transform:translate3d(0,-14px,0) scale(1.06);}}
+html[data-bg="plain"] #stars,html[data-bg="plain"] body::before,html[data-bg="plain"] body::after{display:none;}
+html[data-theme="daylight"] #stars{display:none;}
+html[data-theme="daylight"] body::after{background-image:radial-gradient(rgba(0,0,0,.09) 1px,transparent 1.3px);}
+html[data-theme="daylight"] body::before{opacity:.5;}
+
+/* top bar + nav */
+.topbar{height:60px;background:color-mix(in srgb,var(--bg) 84%,transparent);border-bottom:1px solid var(--border);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);}
+.main{padding-top:60px;}
+html{scroll-padding-top:68px;}
+.logo-mark{width:26px;height:26px;border-radius:8px;background:var(--accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.3);}
+.logo-mark.big{width:56px;height:56px;border-radius:16px;box-shadow:0 0 0 1px rgba(255,255,255,.1),0 12px 50px color-mix(in srgb,var(--accent) 55%,transparent);}
+.tb-left span{font-weight:600;letter-spacing:-.01em;}
+.topnav{padding:3px;gap:1px;border-radius:12px;background:var(--s1);border:1px solid var(--border2);box-shadow:none;backdrop-filter:none;}
+.topnav .nav-btn{height:34px;border-radius:9px;padding:0 11px;color:var(--t2);}
+.topnav .nav-btn:hover{background:var(--s2);color:var(--t1);}
+.topnav .nav-btn.active{background:var(--s3);box-shadow:inset 0 0 0 1px var(--border2);color:var(--t1);padding:0 13px 0 11px;}
+.topnav .nav-btn.active svg{color:var(--accent);}
+.topnav .nav-btn.active::after{display:none;}
+.tb-ico{border-radius:9px;}
+.tb-avatar{background:var(--accent);color:#fff;border:none;}
+.tb-mkt,.tb-log{border-radius:10px;}
+
+/* page shell */
+.view>*{max-width:1360px;}
+.ph{padding:30px 44px 6px;align-items:flex-end;}
+.ph-title{font-size:24px;font-weight:600;letter-spacing:-.025em;}
+.ph-sub{font-size:13px;color:var(--t2);margin-top:3px;}
+.dash-top{padding:30px 44px 4px;align-items:flex-end;}
+.dash-greet{font-size:26px;font-weight:600;letter-spacing:-.03em;}
+.dash-time{font-variant-numeric:tabular-nums;}
+.dash-chips{margin-top:10px;}
+.dash-chips span{padding:3px 10px;border:1px solid var(--border);border-radius:999px;background:var(--s1);}
+#dash-grid{padding:18px 44px 64px;gap:16px;}
+.trades-wrap,.analytics-wrap,.psych-wrap{padding:18px 44px 64px;}
+.sess-wrap{padding:22px 44px 64px;}
+
+/* quiet labels: sentence case, no tracking */
+.sb-label,.rp-title,.an-card-label,.pnl-label,.log-sec-label,.rate-block-title,.ns-label,.ld-label,.mind-rules-label,.theme-section-label,.dz-label2,.pc-label,.appear-preview-label,.mk-card h4,.rf-day,.rf-frow>span{font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--t2);}
+.sb-label{margin-bottom:12px;}
+.rf-t small,.pc-stats .l,.pc-left .l,.mk-days .l,.ns-stat .l,.sess-today .tl,th{text-transform:none;letter-spacing:0;}
+th{font-size:12px;font-weight:500;color:var(--t2);}
+
+/* surfaces */
+.dcard,.table-wrap,.an-card,.rate-block,.preview-card,.ns-block,.h-card,.pcard,.an-stat,.mk-card{background:var(--s1);border:1px solid var(--border);border-radius:var(--r);box-shadow:inset 0 1px 0 rgba(255,255,255,.025);backdrop-filter:none;-webkit-backdrop-filter:none;transition:border-color .2s;}
+html[data-theme="daylight"] .dcard,html[data-theme="daylight"] .table-wrap,html[data-theme="daylight"] .an-card,html[data-theme="daylight"] .pcard{box-shadow:0 1px 2px rgba(0,0,0,.05);}
+.dcard:hover,.pcard:hover,.an-card:hover{border-color:var(--border2);}
+.dcard[data-w="stats"]{background:none;border:none;box-shadow:none;overflow:visible;}
+.dcard[data-w="stats"] .stat-box{background:var(--s1);border:1px solid var(--border);border-radius:var(--r);box-shadow:inset 0 1px 0 rgba(255,255,255,.025);backdrop-filter:none;padding:22px 24px;}
+.dcard[data-w="stats"] .stats-grid{gap:16px;}
+.dcard[data-w="ticker"]{border-radius:var(--r);}
+.an-stats{gap:16px;}
+.rt:hover,.sym-row:hover{background:var(--s2);}
+.rp-header{padding:16px 24px 10px;border-bottom:none;}
+.rp-title{font-size:13px;font-weight:600;color:var(--t1);}
+.rp-link{color:var(--t2);opacity:1;}.rp-link:hover{color:var(--accent);}
+
+/* P&L hero: left-aligned, no ornaments */
+.pnl-hero{padding:24px 28px 20px;min-height:0;}
+.pnl-hero::before,.pnl-hero::after{display:none;}
+.pnl-number{font-size:68px;font-weight:600;letter-spacing:-.05em;text-align:left;margin:18px 0 10px;text-shadow:none;line-height:1;}
+.dcard .pnl-number{font-size:68px;}
+.pnl-chart-wrap{height:170px;opacity:1;margin-bottom:14px;}
+.pnl-row{justify-content:flex-start;gap:28px;padding-top:12px;border-top:1px solid var(--border);}
+.pnl-stat{font-size:12px;color:var(--t2);}
+.pnl-record{font-size:13px;}
+.pnl-tabs-row,.an-sub-tabs,.appear-tabs{border-radius:10px;padding:3px;background:var(--s2);border:1px solid var(--border);}
+.pnl-tab,.an-sub-tab,.appear-tab{border-radius:7px;padding:5px 13px;font-size:12px;}
+.pnl-tab.active,.an-sub-tab.active,.appear-tab.active{background:var(--s3);box-shadow:inset 0 0 0 1px var(--border2);color:var(--t1);}
+.sb-val{font-size:34px;font-weight:600;letter-spacing:-.04em;}
+.mind-score-num{font-size:56px;font-weight:600;}
+.mind-bar-track,.sb-track,.sym-track-wrap{height:4px;}
+
+/* buttons / inputs */
+.btn{border-radius:10px;padding:8px 15px;font-weight:600;transition:background .15s,border-color .15s,transform .1s;}
+.btn:active{transform:scale(.98);}
+.btn-pri{background:var(--accent);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.22);}
+.btn-pri:hover{background:var(--accent-h);box-shadow:inset 0 1px 0 rgba(255,255,255,.22);}
+.btn-sec{background:var(--s2);border:1px solid var(--border2);color:var(--t1);}
+.btn-sec:hover{background:var(--s3);}
+.btn-grn{background:var(--green);color:#04130a;box-shadow:none;border-radius:12px;}
+.btn-lg{padding:12px 22px;border-radius:12px;}
+.li,.t-search,.t-sel{border-radius:10px;background:var(--s2);border:1px solid var(--border);color:var(--t1);}
+.li:focus,.t-search:focus,.t-sel:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent);outline:none;}
+.tb,.rb,.ri{border-radius:9px;}
+.pill,.setup-tag,.nl-chip,.rf-chip{border-radius:999px;}
+.setup-tag{color:var(--t2);}
+.rb.on,.ri.on{background:var(--accent);}
+.ready-btn{border-radius:14px;background:var(--s2);}
+
+/* tables */
+table{font-variant-numeric:tabular-nums;}
+th{padding:11px 16px;background:transparent;border-bottom:1px solid var(--border);position:sticky;top:60px;}
+td{padding:13px 16px;font-size:13px;}
+.table-wrap{overflow:clip;}
+.table-wrap tr:hover td{background:var(--s2);}
+.td-badge{padding:3px 9px;}
+.trade-expand{background:var(--s2);border-radius:0;}
+.te-actions{padding:0 14px 12px;display:flex;gap:8px;}
+.te-inner{padding:16px 18px;}
+.td-del{background:transparent;}
+
+/* calendar */
+.cal-grid{border-radius:var(--r);background:var(--border);}
+.cal-day{min-height:78px;padding:10px 11px;}
+.cal-day:has(.cal-pnl.pos){background:color-mix(in srgb,var(--green) 11%,var(--s1));}
+.cal-day:has(.cal-pnl.neg){background:color-mix(in srgb,var(--red) 11%,var(--s1));}
+.cal-pnl{font-size:13px;}
+.cal-day.cal-today{box-shadow:inset 0 0 0 1.5px var(--accent);}
+
+/* modals */
+.modal,.appear-modal,.pal{border-radius:18px;background:var(--s1);border:1px solid var(--border2);backdrop-filter:none;box-shadow:0 30px 90px rgba(0,0,0,.55);}
+.overlay{background:rgba(3,4,7,.66);backdrop-filter:blur(5px);}
+.pal-item.sel,.pal-item:hover{background:var(--s3);}
+.toast{border-radius:12px;background:var(--s3);}
+
+/* notes writing surface */
+.note-editor,.notes-empty{background:var(--s1);border:1px solid var(--border);border-radius:var(--r);box-shadow:none;}
+.notes-list-col{background:transparent;}
+.note-item.active{background:var(--s1);}
+
+/* market panel / news */
+.market{background:var(--s1);border:1px solid var(--border2);border-radius:18px;backdrop-filter:none;top:68px;}
+.mk-card{background:var(--s2);}
+.rf-ev{border-radius:12px;}
+
+/* today strip (dashboard) */
+.today-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(240px,1.3fr);margin:16px auto 0;width:calc(100% - 88px);max-width:1272px;border:1px solid var(--border);border-radius:var(--r);background:var(--s1);overflow:hidden;}
+.ts-cell{padding:16px 20px;border-right:1px solid var(--border);min-width:0;}
+.ts-cell:last-child{border-right:none;}
+.ts-l{font-size:12px;color:var(--t2);margin-bottom:6px;}
+.ts-v{font-size:24px;font-weight:600;letter-spacing:-.03em;line-height:1.1;}
+.ts-v.pos{color:var(--green);}.ts-v.neg{color:var(--red);}
+.ts-s{font-size:11px;color:var(--t3);margin-top:3px;}
+.ts-risk .meter{margin:8px 0 0;}
+.ts-risk .meter-top{margin-bottom:6px;}
+body.hide-nums .ts-v{filter:blur(9px);}
+@media(max-width:1100px){.today-strip{grid-template-columns:repeat(2,minmax(0,1fr));}.ts-cell{border-bottom:1px solid var(--border);}}
+
+/* background picker + shortcuts */
+.bg-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;}
+.bg-card{border:2px solid var(--border);border-radius:var(--r-sm);cursor:pointer;overflow:hidden;background:var(--bg);text-align:left;color:var(--t1);padding:0;font-size:12px;font-weight:500;}
+.bg-card:hover{border-color:var(--border2);}
+.bg-card.sel{border-color:var(--accent);}
+.bg-prev{height:58px;position:relative;background:#07080b;}
+.bg-card span{display:block;padding:6px 10px;background:var(--s1);}
+.bg-prev.night{background:radial-gradient(ellipse 70% 80% at 50% -10%,color-mix(in srgb,var(--accent) 45%,transparent),transparent 70%),radial-gradient(rgba(255,255,255,.28) 1px,transparent 1.3px) 0 0/10px 10px,#07080b;}
+.bg-prev.stars{background:radial-gradient(1px 1px at 20% 30%,#fff,transparent),radial-gradient(1px 1px at 60% 20%,#fff,transparent),radial-gradient(1.5px 1.5px at 80% 60%,#fff,transparent),radial-gradient(1px 1px at 35% 70%,#fff,transparent),radial-gradient(1px 1px at 90% 25%,#fff,transparent),#07080b;}
+.bg-prev.aurora{background:radial-gradient(ellipse 60% 90% at 20% 0%,color-mix(in srgb,var(--accent) 70%,transparent),transparent 70%),radial-gradient(ellipse 50% 90% at 85% 10%,rgba(56,189,248,.5),transparent 70%),#07080b;}
+.bg-prev.grid{background:radial-gradient(rgba(255,255,255,.3) 1px,transparent 1.3px) 0 0/10px 10px,#07080b;}
+.bg-prev.plain{background:var(--bg);}
+.kb-row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--border);font-size:13px;color:var(--t2);}
+.kb-row:last-child{border-bottom:none;}
+kbd{font-family:inherit;font-size:11px;font-weight:600;background:var(--s3);border:1px solid var(--border2);border-bottom-width:2px;border-radius:6px;padding:2px 7px;color:var(--t1);margin-left:4px;}
+.hour-card{margin-top:14px;}
+
+
+/* notes layout */
+.notes-layout{grid-template-columns:300px minmax(0,1fr);gap:16px;padding:14px 44px 56px;min-height:0;align-items:start;}
+.notes-layout:has(.notes-side:not([style*="none"])){grid-template-columns:300px minmax(0,1fr) 300px;}
+.notes-list-col{border:1px solid var(--border);border-radius:var(--r);background:var(--s1);overflow:hidden;position:sticky;top:76px;max-height:calc(100vh - 92px);overflow-y:auto;}
+.notes-main{padding:0;}
+.notes-side{border-left:none;padding:0;}
+.note-editor{min-height:calc(100vh - 150px);}
+.notes-empty{min-height:420px;display:flex;align-items:center;justify-content:center;}
+.tpl-grid{max-width:680px;}
+.nl-top{padding:14px;}
+@media(max-width:900px){.notes-layout{padding-left:18px;padding-right:18px;}.notes-list-col{position:static;max-height:none;}}
+
+
+/* log trade layout */
+.log-layout{grid-template-columns:minmax(0,1fr) 300px;gap:16px;padding:14px 44px 56px;min-height:0;align-items:start;}
+.log-form-col{border:1px solid var(--border);border-radius:var(--r);background:var(--s1);overflow:hidden;}
+.log-sec{padding:20px 26px;}
+.log-sec:last-of-type{border-bottom:none;}
+.log-right-col{padding:0;position:sticky;top:76px;}
+.log-sec-label{margin-bottom:12px;color:var(--t1);font-size:13px;font-weight:600;}
+.tg .tb{padding:9px 10px;}
+@media(max-width:900px){.log-layout{padding-left:18px;padding-right:18px;grid-template-columns:1fr;}.log-right-col{position:static;}}
+
+/* scrollbars */
+::-webkit-scrollbar{width:9px;height:9px;}
+::-webkit-scrollbar-thumb{background:var(--s3);border-radius:6px;border:2px solid var(--bg);}
+::-webkit-scrollbar-thumb:hover{background:var(--border2);}
+
+/* small screens */
+@media(max-width:900px){
+  .ph,.dash-top{padding-left:18px;padding-right:18px;flex-wrap:wrap;gap:12px;}
+  #dash-grid,.trades-wrap,.analytics-wrap,.psych-wrap,.sess-wrap{padding-left:18px;padding-right:18px;}
+  .today-strip{width:calc(100% - 36px);}
+  .pnl-number,.dcard .pnl-number{font-size:48px;}
+  .topnav{overflow-x:auto;max-width:100%;}
+  .tb-left span{display:none;}
+  table{display:block;overflow-x:auto;white-space:nowrap;}
+  .notes-layout{grid-template-columns:1fr;}
+  .ts-cell:nth-child(2n){border-right:none;}
+}
+
+/* ═════════════ v4 — live shader scenes ═════════════ */
+#bgfx{position:fixed;inset:0;z-index:0;pointer-events:none;display:none;}
+#bgfx::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,transparent 0%,transparent 55%,color-mix(in srgb,var(--bg) 60%,transparent) 100%);}
+html[data-bg^="fx-"] body::before,html[data-bg^="fx-"] body::after,html[data-bg^="fx-"] #stars{display:none;}
+html[data-bg^="fx-"] #bgfx{display:block;}
+/* glass surfaces so the scene reads through */
+html[data-bg^="fx-"] .dcard,html[data-bg^="fx-"] .table-wrap,html[data-bg^="fx-"] .an-card,html[data-bg^="fx-"] .rate-block,html[data-bg^="fx-"] .preview-card,html[data-bg^="fx-"] .ns-block,html[data-bg^="fx-"] .h-card,html[data-bg^="fx-"] .pcard,html[data-bg^="fx-"] .an-stat,html[data-bg^="fx-"] .mk-card,html[data-bg^="fx-"] .dcard[data-w="stats"] .stat-box{background:color-mix(in srgb,var(--s1) 52%,transparent);backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);border-color:rgba(255,255,255,.09);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 18px 50px -24px rgba(0,0,0,.7);}
+.hero-fx{position:absolute!important;inset:0;z-index:0!important;border-radius:inherit;overflow:hidden;}
+.hero-fx::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,color-mix(in srgb,var(--bg) 70%,transparent),transparent 65%);}
+.dcard .pnl-hero{min-height:300px;display:flex;flex-direction:column;justify-content:flex-end;}
+.dcard .pnl-number{font-size:84px;letter-spacing:-.045em;text-shadow:0 2px 40px rgba(0,0,0,.45);}
+#splash{overflow:hidden;}
+.splash-fx{position:absolute;left:calc(50% - 280px);top:calc(50% - 280px);width:560px;height:560px;-webkit-mask-image:radial-gradient(circle,#000 55%,transparent 72%);mask-image:radial-gradient(circle,#000 55%,transparent 72%);z-index:0;}
+#splash>*:not(.splash-fx){position:relative;z-index:1;}
+.bg-prev.fx-aurora{background:radial-gradient(ellipse 50% 60% at 30% 100%,#2dd4a8,transparent 70%),radial-gradient(ellipse 45% 60% at 70% 90%,color-mix(in srgb,var(--accent) 80%,transparent),transparent 70%),#05060a;}
+.bg-prev.fx-mesh{background:radial-gradient(circle at 20% 30%,color-mix(in srgb,var(--accent) 70%,transparent),transparent 55%),radial-gradient(circle at 80% 70%,#38bdf8aa,transparent 55%),radial-gradient(circle at 60% 20%,#f472b680,transparent 50%),#07080b;}
+.bg-prev.fx-contour{background:repeating-radial-gradient(ellipse at 60% 40%,transparent 0 7px,color-mix(in srgb,var(--accent) 55%,transparent) 7px 8px),#07080b;}
+.bg-prev.fx-orb{background:radial-gradient(circle at 50% 50%,color-mix(in srgb,var(--accent) 80%,#fff) 0 22%,transparent 40%),#07080b;}
+.bg-prev.fx-rays{background:conic-gradient(from 160deg at 50% -10%,transparent,color-mix(in srgb,var(--accent) 55%,transparent) 10%,transparent 20%,color-mix(in srgb,var(--accent) 40%,transparent) 30%,transparent 42%),#07080b;}
+html[data-bg^="fx-"] .notes-layout,html[data-bg^="fx-"] .log-layout{background:none!important;border:none!important;box-shadow:none!important;backdrop-filter:none!important;}
+
+/* ═════════════ v4 — Flowstate treatment: glass pills, white CTAs, springy intro ═════════════ */
+html[data-bg="fx-fluid"] #bgfx::before{content:'';position:absolute;inset:0;z-index:1;background:radial-gradient(115% 95% at 50% 46%,rgba(4,5,12,.5) 0%,rgba(4,5,12,.5) 24%,rgba(4,5,12,.32) 52%,rgba(4,5,12,.15) 100%);}
+html[data-bg="fx-fluid"] #bgfx::after{display:none;}
+html[data-bg="fx-fluid"] #bgfx canvas{position:absolute;inset:0;}
+.topnav{background:rgba(255,255,255,.08)!important;border:1px solid rgba(255,255,255,.16)!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:9999px!important;}
+.tb-mkt,.tb-log,.topbar .btn-sec{border-radius:9999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(12px);}
+.btn-pri,.tb-log.btn-pri{background:#fff!important;color:#2f2f33!important;border-radius:9999px;box-shadow:0 1px 2px rgba(0,0,0,.05)!important;font-weight:500;}
+.btn-pri:hover{background:rgba(255,255,255,.85)!important;}
+.btn-sec{border-radius:9999px;}
+body{font-weight:400;}
+h1,.ph-title,.pnl-number{font-weight:500;letter-spacing:-.02em;}
+@keyframes fsUp{from{opacity:0;transform:translateY(1.25rem)}to{opacity:1;transform:none}}
+@keyframes fsDown{from{opacity:0;transform:translateY(-.75rem)}to{opacity:1;transform:none}}
+html.intro .topbar{animation:fsDown .7s cubic-bezier(.2,0,0,1) .15s both;}
+html.intro .ph,html.intro .dash-head,html.intro .dash-greet{animation:fsUp .7s cubic-bezier(.2,0,0,1) .32s both;}
+html.intro .dcard{animation:fsUp .7s cubic-bezier(.2,0,0,1) both;}
+html.intro .dcard:nth-child(1){animation-delay:.7s}html.intro .dcard:nth-child(2){animation-delay:.85s}html.intro .dcard:nth-child(3){animation-delay:1s}html.intro .dcard:nth-child(4){animation-delay:1.15s}html.intro .dcard:nth-child(n+5){animation-delay:1.3s}
+.bg-prev.fx-fluid{background:radial-gradient(circle at 25% 40%,#22d3ee99,transparent 45%),radial-gradient(circle at 60% 60%,#6366f1cc,transparent 50%),radial-gradient(circle at 80% 30%,#d946efaa,transparent 45%),#04050c;}
+
+.ink-row{margin-bottom:14px;}.ink-lbl{font-size:12px;color:var(--t3);margin-bottom:8px;}
+.ink-sws{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+.ink-sw{border:2px solid var(--border);border-radius:10px;background:var(--s1);color:var(--t1);padding:6px;cursor:pointer;font-size:12px;text-align:left;}
+.ink-sw i{display:block;height:22px;border-radius:6px;margin-bottom:5px;}
+.ink-sw.sel{border-color:#fff;}
+
+/* ═════════════ v4 — motion layer ═════════════ */
+.topnav{position:relative;}
+.nav-ind{position:absolute;left:0;top:50%;height:34px;margin-top:-17px;border-radius:9999px;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 32%,transparent),rgba(255,255,255,.08));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 70%,transparent),0 0 22px color-mix(in srgb,var(--accent) 35%,transparent);transition:transform .55s cubic-bezier(.34,1.4,.5,1),width .45s cubic-bezier(.34,1.2,.5,1);pointer-events:none;z-index:0;}
+.topnav .nav-btn{position:relative;z-index:1;}
+.topnav .nav-btn.active,.topnav .nav-btn:hover{background:transparent!important;box-shadow:none!important;}
+.topnav .nav-btn svg{transition:transform .3s cubic-bezier(.34,1.56,.64,1);}
+.topnav .nav-btn:hover svg{transform:scale(1.18) rotate(-6deg);}
+.topnav .nav-btn:active{transform:scale(.94);}
+.view.active{animation:vwIn .5s cubic-bezier(.2,.8,.2,1);}
+@keyframes vwIn{from{opacity:0;transform:translateY(14px) scale(.992);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+html.vt .view.active .dcard,html.vt .view.active .an-card,html.vt .view.active .stat-box,html.vt .view.active .pcard,html.vt .view.active .h-card,html.vt .view.active .an-stat,html.vt .view.active .mk-card,html.vt .view.active .table-wrap,html.vt .view.active .rate-block{animation:fsUp .65s cubic-bezier(.2,0,0,1) both;}
+html.vt .view.active .dcard:nth-child(2),html.vt .view.active .stat-box:nth-child(2),html.vt .view.active .an-stat:nth-child(2){animation-delay:.08s}
+html.vt .view.active .dcard:nth-child(3),html.vt .view.active .stat-box:nth-child(3),html.vt .view.active .an-stat:nth-child(3){animation-delay:.16s}
+html.vt .view.active .dcard:nth-child(4),html.vt .view.active .stat-box:nth-child(4),html.vt .view.active .an-stat:nth-child(4){animation-delay:.24s}
+html.vt .view.active .dcard:nth-child(5),html.vt .view.active .an-stat:nth-child(5){animation-delay:.32s}
+html.vt .view.active .dcard:nth-child(n+6){animation-delay:.4s}
+/* hover: lift, glow that follows the cursor */
+.dcard,.an-card,.stat-box,.pcard,.mk-card,.h-card,.an-stat,.rate-block{position:relative;transition:transform .35s cubic-bezier(.2,.8,.2,1),border-color .25s,box-shadow .35s;}
+.dcard:hover,.an-card:hover,.stat-box:hover,.pcard:hover,.mk-card:hover,.h-card:hover,.an-stat:hover,.rate-block:hover{transform:translateY(-3px);border-color:rgba(255,255,255,.2);box-shadow:0 22px 50px -22px rgba(0,0,0,.8),0 0 0 1px color-mix(in srgb,var(--accent) 25%,transparent);}
+.dcard[data-w="stats"]:hover{transform:none;box-shadow:none;}
+.dcard::before,.an-card::before,.stat-box::before,.pcard::before,.mk-card::before,.h-card::before,.an-stat::before,.rate-block::before{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .3s;background:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--accent) 20%,transparent),transparent 65%);z-index:0;}
+.dcard:hover::before,.an-card:hover::before,.stat-box:hover::before,.pcard:hover::before,.mk-card:hover::before,.h-card:hover::before,.an-stat:hover::before,.rate-block:hover::before{opacity:1;}
+.btn{transition:transform .2s cubic-bezier(.34,1.56,.64,1),background .2s,box-shadow .2s;}
+.btn:hover{transform:translateY(-1px);}
+.btn:active{transform:scale(.95);}
+.sb-fill,.pb-fill,.bar-fill{transition:width 1s cubic-bezier(.2,.8,.2,1);}
+table tbody tr{transition:background .2s,transform .2s;}
+table tbody tr:hover{transform:translateX(3px);}
+@media(prefers-reduced-motion:reduce){.view.active,.dcard,.an-card,.stat-box,.nav-ind{animation:none!important;transition:none!important;}}
+
+/* ═════════════ v5 — Analytics redesign + dashboard extras ═════════════ */
+#an-overview>.an-stats,#an-overview>.an-grid,#an-overview>.an-card{display:none!important;}
+#ed-root{display:flex;flex-direction:column;gap:16px;}
+.ed-kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;}
+.ed-kpi{padding:18px 18px 50px!important;position:relative;overflow:hidden;min-height:150px;}
+.ed-kl{font-size:12px;color:var(--t2);}
+.ed-kv{font-size:30px;font-weight:500;letter-spacing:-.03em;margin-top:6px;}
+.ed-kv.pos,.pos{color:var(--green);}.ed-kv.neg,.neg{color:var(--red);}
+.ed-ks{font-size:11.5px;color:var(--t3);margin-top:2px;}
+.ed-spark{position:absolute;left:0;right:0;bottom:0;width:100%;height:34px;opacity:.9;}
+.ed-ring{position:absolute;right:16px;top:16px;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;}
+.ed-ring::before{content:'';position:absolute;inset:5px;border-radius:50%;background:var(--s1);}
+.ed-ring span{position:relative;font-size:11px;font-weight:500;}
+.ed-ring.big{position:relative;right:auto;top:auto;width:84px;height:84px;flex:none;}.ed-ring.big::before{inset:8px;background:#0d0f13;}.ed-ring.big span{font-size:16px;}
+.ed-row2{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:14px;}
+.ed-row4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;}
+.ed-row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;}
+.ed-ch{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
+.ed-legend{font-size:11px;color:var(--t3);display:flex;align-items:center;gap:6px;}
+.ed-legend i{width:8px;height:8px;border-radius:50%;display:inline-block;margin-left:8px;}.ed-legend i.g{background:var(--green);}.ed-legend i.r{background:var(--red);}
+.ed-eq{height:262px;position:relative;}
+.ed-ins-list{display:flex;flex-direction:column;gap:12px;margin-top:12px;}
+.ed-ins{display:flex;gap:10px;font-size:13px;line-height:1.45;color:var(--t2);}
+.ed-ins b{color:var(--t1);font-weight:500;}
+.ed-ins i{width:7px;height:7px;border-radius:50%;margin-top:6px;flex:none;}
+.ed-bar{margin-top:14px;}
+.ed-bar-top{display:flex;justify-content:space-between;font-size:13px;}.ed-bar-top b{font-weight:500;}
+.ed-track{height:6px;border-radius:9px;background:rgba(255,255,255,.06);margin:7px 0 4px;overflow:hidden;}
+.ed-track i{display:block;height:100%;border-radius:9px;animation:edGrow .9s cubic-bezier(.2,.8,.2,1) both;transform-origin:left;}
+.ed-track i.g{background:linear-gradient(90deg,#1f9d5c,#34d17a);}.ed-track i.r{background:linear-gradient(90deg,#b13b39,#f0605d);}
+@keyframes edGrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.ed-bar-sub{font-size:11px;color:var(--t3);}
+.ed-empty{color:var(--t3);font-size:13px;padding:14px 0;}.ed-empty.big{text-align:center;padding:60px;}
+.ed-tr{display:grid;grid-template-columns:1fr 1fr 60px 1fr;gap:8px;font-size:13px;padding:10px 0;border-bottom:1px solid var(--border);align-items:center;}
+.ed-tr:last-child{border:none;}.ed-tr em{font-style:normal;font-size:12px;}.ed-tp{text-align:right;font-weight:500;}
+.ed-rec{display:flex;justify-content:space-between;font-size:13px;padding:9px 0;border-bottom:1px solid var(--border);color:var(--t2);}.ed-rec b{font-weight:500;color:var(--t1);}
+.ed-label2{font-size:12px;color:var(--t3);margin:14px 0 8px;}
+#dash-extra{margin-top:16px;}
+.ed-dash{display:grid;grid-template-columns:1fr 1.6fr 1fr 1.6fr;gap:16px;}
+.ed-w{padding:20px 22px;}
+.ed-goal{display:flex;align-items:center;gap:18px;margin-top:14px;}
+.ed-small{margin-top:10px;font-size:12px;padding:4px 12px;}
+.ed-dim{color:var(--t3);margin-left:8px;}
+.ed-heat{display:flex;gap:4px;margin-top:16px;}
+.ed-heat>div{display:flex;flex-direction:column;gap:4px;flex:1;}
+.ed-heat i{display:block;aspect-ratio:1;border-radius:4px;min-height:10px;transition:transform .2s;}.ed-heat i:hover{transform:scale(1.35);}
+@media(max-width:1250px){.ed-kpis{grid-template-columns:repeat(3,1fr);}.ed-row4{grid-template-columns:repeat(2,1fr);}.ed-dash{grid-template-columns:1fr 1fr;}}
+@media(max-width:800px){.ed-row2,.ed-row3,.ed-kpis,.ed-row4,.ed-dash{grid-template-columns:1fr;}}
+
+/* heatmap fix: sticky <th> from the global table rule was stacking cells */
+.hmap{border-collapse:separate!important;border-spacing:8px;width:100%;table-layout:fixed;}
+.hmap th,.hmap td{position:static!important;top:auto!important;border:none!important;font-size:13px!important;padding:14px 8px!important;border-radius:10px;}
+.hmap th{background:transparent!important;color:var(--t3)!important;font-weight:500!important;}
+.hmap th:first-child{width:120px;}
+.hmap td{height:72px;background-color:rgba(255,255,255,.04);transition:transform .2s;}
+.hmap td:hover{transform:scale(1.04);}
+.hmap tbody tr:hover{transform:none!important;}
+.hmap-cell{font-size:15px;min-width:0!important;}
+.hmap td div:last-child:not(.hmap-cell){font-size:11px!important;margin-top:4px;}
+
+/* ═════════════ v6 — Prop Hub ═════════════ */
+#prop-extra{display:flex;flex-direction:column;gap:16px;margin-top:16px;}
+.pk-kpis{grid-template-columns:repeat(4,1fr)!important;}
+.pk.ed-kpi{min-height:108px;padding-bottom:16px!important;}
+.pk-proj{margin-top:14px;}.pk-proj small{font-size:14px;color:var(--t3);font-weight:400;}
+.pk-eta{margin-top:12px;display:inline-block;padding:5px 12px;border-radius:9999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);font-size:12px;}
+.pk-rules{display:flex;flex-direction:column;margin:10px 0 12px;}
+.pk-rule{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--border);cursor:pointer;font-size:13px;}
+.pk-rule input{display:none;}
+.pk-box{width:18px;height:18px;border-radius:6px;border:1.5px solid var(--border2);flex:none;display:grid;place-items:center;transition:all .2s;}
+.pk-rule input:checked+.pk-box{background:var(--accent);border-color:var(--accent);}
+.pk-rule input:checked+.pk-box::after{content:'';width:8px;height:4px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translate(1px,-1px);}
+.pk-rule em{font-style:normal;flex:1;color:var(--t1);}
+.pk-rule.done em{color:var(--t3);text-decoration:line-through;}
+.pk-rule button{opacity:0;background:none;border:none;color:var(--t3);font-size:16px;cursor:pointer;}.pk-rule:hover button{opacity:1;}
+.prop-grid{grid-template-columns:repeat(auto-fill,minmax(340px,1fr));}
+@media(max-width:900px){.pk-kpis{grid-template-columns:repeat(2,1fr)!important;}}
+#view-prop .trades-wrap{display:grid;grid-template-columns:400px minmax(0,1fr);gap:16px;align-items:start;}
+#view-prop .prop-grid{grid-template-columns:1fr!important;}
+#view-prop #prop-extra{margin-top:0;}
+#view-prop .pk-kpis{grid-template-columns:repeat(4,1fr)!important;}
+#view-prop .ed-row2{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);}
+@media(max-width:1250px){#view-prop .trades-wrap{grid-template-columns:1fr;}}
+#an-rdist>.an-card{display:none!important;}#rd-root{display:block;}
+
+/* TradingView embeds: the page is color-scheme:dark but the iframes are light, which makes browsers paint them opaque white */
+.tvw iframe,.tradingview-widget-container iframe,#market iframe{color-scheme:light!important;background:transparent!important;}
+#dash-grid .dcard[data-w="news"],#dash-grid .dcard[data-w="econ"]{grid-column:span 12!important;}
+</style>
+</head>
+<body>
+
+<!-- Top bar -->
+<header class="topbar">
+  <div class="tb-left" onclick="navTo('dashboard')"><div class="logo-mark"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 11l3.5-4 3 2.5L14 4"/></svg></div><span>Trade Journal</span></div>
+  <nav class="topnav" id="topnav"><button class="nav-btn active" id="nb-dashboard" onclick="navTo('dashboard')" title="Dashboard"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="1" width="6" height="6" rx="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/></svg><span class="nl">Dashboard</span></button><button class="nav-btn" id="nb-session" onclick="navTo('session')" title="Session"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><polygon points="6.5,5.5 11,8 6.5,10.5" fill="currentColor" stroke="none"/></svg><span class="nl">Session</span></button><button class="nav-btn" id="nb-log" onclick="navTo('log')" title="Log Trade"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 3h12M2 8h8M2 13h6"/><circle cx="13" cy="12" r="2.5" fill="currentColor" stroke="none"/><path d="M13 10.5v1.5h1.5" stroke="white" stroke-width="1"/></svg><span class="nl">Log Trade</span></button><button class="nav-btn" id="nb-trades" onclick="navTo('trades')" title="My Trades"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h12M2 8h12M2 12h12"/></svg><span class="nl">My Trades</span></button><button class="nav-btn" id="nb-notes" onclick="navTo('notes')" title="Notes"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2h10a1 1 0 011 1v9l-3 3H3a1 1 0 01-1-1V3a1 1 0 011-1z"/><path d="M11 12v2l3-3h-2a1 1 0 00-1 1z"/><path d="M5 6h6M5 9h4"/></svg><span class="nl">Notes</span></button><button class="nav-btn" id="nb-psychology" onclick="navTo('psychology')" title="Pattern Intel"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2a5 5 0 014.5 7.2L14 14H8a5 5 0 110-10z"/><circle cx="6" cy="7" r="1" fill="currentColor" stroke="none"/><circle cx="10" cy="7" r="1" fill="currentColor" stroke="none"/></svg><span class="nl">Pattern Intel</span></button><button class="nav-btn" id="nb-analytics" onclick="navTo('analytics')" title="Analytics"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="9" width="3" height="6" rx="1"/><rect x="6" y="5" width="3" height="10" rx="1"/><rect x="11" y="2" width="3" height="13" rx="1"/></svg><span class="nl">Analytics</span></button><button class="nav-btn" id="nb-prop" onclick="navTo('prop')" title="Prop Hub"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="5" width="13" height="9" rx="1.5"/><path d="M5.5 5V3.5a1 1 0 011-1h3a1 1 0 011 1V5M1.5 9h13"/></svg><span class="nl">Prop Hub</span></button></nav>
+  <div class="tb-right">
+    <button class="btn btn-sec tb-mkt" id="tb-mkt" onclick="toggleMarket()">Market today</button>
+    <button class="tb-ico" onclick="openPalette()" title="Search (Ctrl/Cmd+K)"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg></button>
+    <button class="tb-ico" onclick="hideToggle()" title="Hide figures (Shift+P)"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 8s2.5-4.5 7-4.5S15 8 15 8s-2.5 4.5-7 4.5S1 8 1 8z"/><circle cx="8" cy="8" r="2"/></svg></button>
+    <button class="tb-ico" onclick="openAppear()" title="Themes and colours"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 1.5a6.5 6.5 0 100 13c1 0 1.5-.7 1.5-1.4 0-.9-.8-1.1-.8-1.9 0-.7.6-1.2 1.3-1.2H12a2.5 2.5 0 002.5-2.5C14.5 4.2 11.6 1.5 8 1.5z"/><circle cx="5" cy="7" r=".8" fill="currentColor"/><circle cx="8" cy="4.8" r=".8" fill="currentColor"/><circle cx="11" cy="7" r=".8" fill="currentColor"/></svg></button>
+    <button class="tb-ico" onclick="openSettings()" title="Settings"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></svg></button>
+    <button class="btn btn-sec tb-log" onclick="navTo('log')">+ Log trade</button>
+    <div class="tb-avatar" id="tb-avatar" onclick="openSettings()">T</div>
+  </div>
+</header>
+<canvas id="stars"></canvas>
+<div id="splash"><div class="logo-mark big"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 11l3.5-4 3 2.5L14 4"/></svg></div><div class="splash-bar"><i></i></div></div>
+
+<main class="main">
+
+<!-- DASHBOARD -->
+<section id="view-dashboard" class="view active">
+  <div class="dash-top">
+    <div>
+      <div class="dash-greet" id="dash-greet">Good afternoon, Trader.</div>
+      <div class="dash-time" id="dash-time"></div><div class="dash-chips" id="dash-chips"></div>
+    </div>
+    <div class="dash-actions">
+      <button class="btn btn-sec" onclick="openDashCfg()">Customize</button>
+      <button class="btn btn-sec" onclick="go('session')">&#9655; Session</button>
+      <button class="btn btn-pri" onclick="go('log')">+ Log Trade</button>
+    </div>
+  </div>
+  <div id="dash-grid">
+    <div class="dcard" data-w="pnl">
+      <div class="pnl-hero">
+        <div class="pnl-hero-top">
+          <div><div class="pnl-label">P&amp;L</div><div class="pnl-record" id="pnl-record"></div></div>
+          <div class="pnl-tabs-row">
+            <button class="pnl-tab active" onclick="setPnlTab(this,'week')">Week</button>
+            <button class="pnl-tab" onclick="setPnlTab(this,'month')">Month</button>
+            <button class="pnl-tab" onclick="setPnlTab(this,'all')">All</button>
+          </div>
+        </div>
+        <div class="pnl-number pos" id="dash-pnl">+0.00%</div>
+        <div class="pnl-chart-wrap"><canvas id="pnl-chart"></canvas></div>
+        <div class="pnl-row">
+          <div class="pnl-stat"><b id="pnl-peak">0%</b> peak</div>
+          <div class="pnl-stat"><b id="pnl-low">0%</b> low</div>
+          <div class="pnl-stat"><b id="pnl-avg">0%</b> avg</div>
+          <div class="pnl-stat"><b id="pnl-trades">0</b> trades</div>
+        </div>
+      </div>
+    </div>
+    <div class="dcard" data-w="mind">
+      <div class="mind-panel">
+        <div class="pnl-label">Your Mind</div>
+        <div class="mind-score-num" id="m-score">&mdash;</div>
+        <div class="mind-score-sub" id="m-sub">No session yet</div>
+        <div id="m-bars"></div>
+        <div class="mind-rules"><div class="mind-rules-label">Rules kept today</div><div class="mind-rules-val" id="m-rules">&mdash;</div></div>
+      </div>
+    </div>
+    <div class="dcard" data-w="stats">
+      <div class="stats-grid">
+        <div class="stat-box"><div class="sb-label">Win Rate</div><div class="sb-val" id="s-wr">&mdash;</div><div class="sb-sub" id="s-wr-sub">0 trades</div><div class="sb-track"><div class="sb-fill" id="s-wr-fill" style="background:var(--green);width:0%"></div></div></div>
+        <div class="stat-box"><div class="sb-label">Expectancy</div><div class="sb-val" id="s-exp">&mdash;</div><div class="sb-sub">avg % per trade</div></div>
+        <div class="stat-box"><div class="sb-label">Avg Win</div><div class="sb-val pos" id="s-aw">&mdash;</div><div class="sb-sub" id="s-al">Avg loss: &mdash;</div></div>
+        <div class="stat-box"><div class="sb-label">Drawdown</div><div class="sb-val neg" id="s-dd">&mdash;</div><div class="sb-sub" id="s-dd-sub">Max from peak</div></div>
+      </div>
+    </div>
+    <div class="dcard" data-w="days">
+      <div class="last-days"><div class="ld-label">Last days</div><div class="ld-days" id="last-days-row"></div></div>
+    </div>
+    <div class="dcard" data-w="recent">
+      <div class="rp-header"><div class="rp-title">Recent Trades</div><div class="rp-link" onclick="go('trades')">All &rarr;</div></div>
+      <div id="recent-list"></div>
+    </div>
+    <div class="dcard" data-w="symbols">
+      <div class="rp-header"><div class="rp-title">By Symbol</div></div>
+      <div id="sym-split"></div>
+    </div>
+    <div class="dcard" data-w="setups">
+      <div class="rp-header"><div class="rp-title">Best Setups</div><div class="rp-link" onclick="go('analytics')">Analytics &rarr;</div></div>
+      <div id="setup-split"></div>
+    </div>
+    <div class="dcard" data-w="prop">
+      <div class="rp-header"><div class="rp-title">Prop Account</div><div class="rp-link" onclick="navTo('prop')">Prop Hub &rarr;</div></div>
+      <div id="prop-mini" style="padding:4px 24px 22px"></div>
+    </div>
+    <div class="dcard" data-w="econ">
+      <div class="rp-header"><div class="rp-title">Upcoming Events</div></div>
+      <div id="econ-list" style="padding:2px 20px 18px"></div>
+    </div>
+    <div class="dcard" data-w="news">
+      <div class="rp-header"><div class="rp-title">News Today</div></div>
+      <div id="w-news" class="tvw"></div>
+    </div>
+  </div>
+</section>
+
+<!-- SESSION -->
+<section id="view-session" class="view">
+  <div class="ph"><div><div class="ph-title">Start Session</div><div class="ph-sub">Five seconds of prep before you trade.</div></div></div>
+  <div class="sess-wrap">
+    <div class="sess-left">
+      <div class="pill-row" id="sess-pills">
+        <button class="pill" data-s="london">London</button>
+        <button class="pill on" data-s="new_york">New York</button>
+        <button class="pill" data-s="asian">Asian</button>
+        <button class="pill" data-s="overlap">Overlap</button>
+      </div>
+      <div class="rate-block">
+        <div class="rate-block-title">How ready do you feel?</div>
+        <div class="ready-row" id="ready-row"></div>
+      </div>
+      <div class="rate-block">
+        <div class="rate-block-title">Pre-session checklist</div>
+        <div id="sess-checklist"></div>
+      </div>
+      <div style="margin-bottom:16px">
+        <label style="font-size:11px;color:var(--t2);display:block;margin-bottom:5px">Plan (optional)</label>
+        <textarea id="sess-notes" class="li" style="min-height:68px;resize:vertical;width:100%" placeholder="Bias, key levels, what you will and will not trade..."></textarea>
+      </div>
+      <button class="btn btn-grn btn-lg btn-full" onclick="beginSession()">&#9655; Begin Session</button>
+    </div>
+    <div class="sess-right">
+      <div class="rate-block"><div class="rate-block-title">Today</div><div class="sess-today" id="sess-today"></div></div>
+      <div class="rate-block"><div class="rate-block-title">Readiness vs results</div><div id="sess-insight"></div></div>
+      <div class="rate-block"><div class="rate-block-title">Recent sessions</div><div id="sess-history"></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- LOG TRADE -->
+<section id="view-log" class="view">
+  <div class="ph"><div><div class="ph-title">Log Trade</div><div class="ph-sub">Takes about 10 seconds. Only outcome is required.</div></div><button class="btn btn-sec" onclick="clearLog()">Clear</button></div>
+  <div class="log-layout">
+    <div class="log-form-col">
+      <div class="log-sec">
+        <div class="log-sec-label">Instrument</div>
+        <div class="log-row">
+          <div class="lf" style="max-width:140px"><label>Symbol</label><input class="li" id="l-sym" placeholder="MNQ, NQ, ES..." list="syms" autocomplete="off" oninput="updatePrev()"><datalist id="syms"><option value="MNQ"><option value="NQ"><option value="ES"><option value="YM"><option value="GC"><option value="CL"><option value="EUR/USD"><option value="GBP/USD"><option value="SPY"><option value="QQQ"></datalist></div>
+          <div class="lf"><label>Direction</label><div class="tg"><button class="tb" id="d-long" onclick="setDir('long')">↑ Long</button><button class="tb" id="d-short" onclick="setDir('short')">↓ Short</button></div></div>
+        </div>
+      </div>
+      <div class="log-sec">
+        <div class="log-sec-label">Session & Outcome</div>
+        <div class="log-row" style="margin-bottom:10px"><div class="lf"><label>Session</label><div class="tg"><button class="tb" id="ses-london" onclick="setSes('london')">London</button><button class="tb" id="ses-new_york" onclick="setSes('new_york')">New York</button><button class="tb" id="ses-asian" onclick="setSes('asian')">Asian</button></div></div></div>
+        <div class="lf"><label>Outcome</label><div class="tg"><button class="tb" id="o-win" onclick="setOut('win')">Win</button><button class="tb" id="o-loss" onclick="setOut('loss')">Loss</button><button class="tb" id="o-be" onclick="setOut('be')">Breakeven</button></div></div>
+      </div>
+      <div class="log-sec">
+        <div class="log-sec-label">Date & Time</div>
+        <div class="log-row"><div class="lf"><label>Date</label><input class="li" id="l-date" type="date"></div><div class="lf"><label>Entry</label><input class="li" id="l-time" type="time"></div></div>
+      </div>
+      <div class="log-sec">
+        <div class="log-sec-label">Result</div>
+        <div class="log-row"><div class="lf"><label>Result ($)</label><input class="li" id="l-dollar" type="number" placeholder="e.g. 250" step="0.01" oninput="updatePrev()"></div><div class="lf"><label>R:R</label><input class="li" id="l-rr" type="number" placeholder="e.g. 2" step="0.1" oninput="updatePrev()"></div></div>
+      </div>
+      <div class="log-sec">
+        <div class="log-sec-label">Setup</div>
+        <div class="setup-tags" id="setup-tags">
+          <button class="setup-tag" onclick="toggleSetup(this,'OB')">Order Block</button>
+          <button class="setup-tag" onclick="toggleSetup(this,'FVG')">Fair Value Gap</button>
+          <button class="setup-tag" onclick="toggleSetup(this,'VWAP')">VWAP</button>
+          <button class="setup-tag" onclick="toggleSetup(this,'Trend')">Trend</button>
+          <button class="setup-tag" onclick="toggleSetup(this,'Breakout')">Breakout</button>
+          <button class="setup-tag" onclick="toggleSetup(this,'Reversal')">Reversal</button>
+          <button class="setup-tag" onclick="toggleSetup(this,'HTF')">HTF Level</button>
+          <button class="setup-tag" onclick="toggleSetup(this,'News')">News</button>
+        </div>
+        <div class="setup-custom-row"><input id="custom-tag-input" placeholder="Custom tag..." onkeydown="if(event.key==='Enter')addCustomTag()"><button onclick="addCustomTag()">+ Add</button></div>
+      </div>
+      <div class="log-sec">
+        <div class="log-sec-label">Execution</div>
+        <div style="margin-bottom:12px"><label style="font-size:11px;color:var(--t2);display:block;margin-bottom:5px">How did you feel?</label><div class="tg" style="flex-wrap:wrap;gap:4px"><button class="tb" id="e-calm" onclick="setEmo('calm')">Calm</button><button class="tb" id="e-focused" onclick="setEmo('focused')">Focused</button><button class="tb" id="e-anxious" onclick="setEmo('anxious')">Anxious</button><button class="tb" id="e-greedy" onclick="setEmo('greedy')">Greedy</button><button class="tb" id="e-excited" onclick="setEmo('excited')">Excited</button><button class="tb" id="e-fomo" onclick="setEmo('fomo')">FOMO</button><button class="tb" id="e-tired" onclick="setEmo('tired')">Tired</button></div></div>
+        <div><label style="font-size:11px;color:var(--t2);display:block;margin-bottom:5px">Rules followed?</label><div class="tg" style="max-width:180px"><button class="tb" id="r-yes" onclick="setRules(true)">Yes</button><button class="tb" id="r-no" onclick="setRules(false)">No</button></div></div>
+      </div>
+      <div class="log-sec"><div class="log-sec-label">Notes</div><textarea class="li" id="l-notes" style="width:100%;min-height:68px;resize:vertical" placeholder="What happened? What did you do well?"></textarea></div>
+      <div style="padding:18px 28px"><button class="btn btn-pri btn-lg btn-full" onclick="saveTrade()">Save Trade</button></div>
+    </div>
+    <div class="log-right-col">
+      <div class="preview-card">
+        <div class="pc-label">Preview</div>
+        <div class="pc-sym" id="pv-sym">—</div>
+        <div id="pv-dir" style="display:none"></div>
+        <div class="pc-row"><span class="pc-key">Session</span><span class="pc-val" id="pv-ses">—</span></div>
+        <div class="pc-row"><span class="pc-key">Outcome</span><span class="pc-val" id="pv-out">—</span></div>
+        <div class="pc-row"><span class="pc-key">P&L $</span><span class="pc-val" id="pv-dollar">—</span></div>
+        <div class="pc-row"><span class="pc-key">P&L %</span><span class="pc-val" id="pv-pct">—</span></div>
+        <div class="pc-row"><span class="pc-key">R:R</span><span class="pc-val" id="pv-rr">—</span></div>
+        <div class="pc-row"><span class="pc-key">Setup</span><span class="pc-val" id="pv-setup">—</span></div>
+      </div>
+      <div class="drop-zone" id="drop-zone" onclick="document.getElementById('ss-input').click()" ondragover="event.preventDefault()" ondrop="handleDrop(event)">
+        <div class="dz-icon">↑</div>
+        <div class="dz-text">Drop chart screenshot</div>
+        <div class="dz-hint">or click · paste works too</div>
+      </div>
+      <input type="file" id="ss-input" accept="image/*" style="display:none" onchange="handleSS(this.files[0])">
+      <img id="ss-preview" style="display:none;width:100%;border-radius:var(--r-sm)">
+      <button id="ss-remove" style="display:none" class="btn btn-sec btn-full" onclick="removeSS()">Remove screenshot</button>
+    </div>
+  </div>
+</section>
+
+<!-- TRADES -->
+<section id="view-trades" class="view">
+  <div class="ph"><div><div class="ph-title">Trade History</div><div class="ph-sub" id="trades-sub">All trades</div></div><div style="display:flex;gap:8px"><button class="btn btn-sec" onclick="syncFolder()" title="Read new TradeSea order exports from a folder">Sync</button><button class="btn btn-sec" onclick="document.getElementById('csv-input').click()">Import CSV</button><button class="btn btn-pri" onclick="go('log')">+ Log Trade</button></div><input type="file" id="csv-input" accept=".csv,text/csv" style="display:none" onchange="importCSV(this.files[0]);this.value=''"></div>
+  <div class="trades-wrap">
+    <div class="toolbar">
+      <input class="t-search" id="t-search" placeholder="Search symbol..." oninput="renderTrades()">
+      <select class="t-sel" id="f-ses" onchange="renderTrades()"><option value="">All Sessions</option><option value="london">London</option><option value="new_york">New York</option><option value="asian">Asian</option></select>
+      <select class="t-sel" id="f-out" onchange="renderTrades()"><option value="">All Outcomes</option><option value="win">Win</option><option value="loss">Loss</option><option value="be">Breakeven</option></select>
+      <button class="btn btn-sec" onclick="jumpToday()">Jump to today</button><select class="t-sel" id="f-dir" onchange="renderTrades()"><option value="">All Directions</option><option value="long">Long</option><option value="short">Short</option></select>
+    </div>
+    <div class="table-wrap">
+      <table><thead><tr><th onclick="sortBy('date')"># Date</th><th onclick="sortBy('symbol')">Symbol</th><th>Dir</th><th>Session</th><th>Setup</th><th onclick="sortBy('outcome')">Outcome</th><th onclick="sortBy('resultDollar')">P&L $</th><th onclick="sortBy('resultPct')">P&L %</th><th>R:R</th><th></th></tr></thead><tbody id="t-body"></tbody></table>
+      <div class="empty-state" id="t-empty" style="display:none"><div class="empty-text" style="color:var(--t3)">No trades yet. <span style="color:var(--accent);cursor:pointer" onclick="go('log')">Log your first →</span></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ANALYTICS -->
+<section id="view-analytics" class="view">
+  <div class="ph"><div><div class="ph-title">Analytics</div><div class="ph-sub">Your edge, broken down</div></div></div>
+  <div class="analytics-wrap">
+    <div class="an-sub-tabs">
+      <button class="an-sub-tab active" onclick="setAnTab(this,'overview')">Overview</button>
+      <button class="an-sub-tab" onclick="setAnTab(this,'calendar')">Calendar</button>
+      <button class="an-sub-tab" onclick="setAnTab(this,'heatmap')">When You Trade Best</button>
+      <button class="an-sub-tab" onclick="setAnTab(this,'rdist')">R Distribution</button>
+    </div>
+
+    <!-- Overview -->
+    <div class="an-view active" id="an-overview">
+      <div class="an-stats">
+        <div class="an-stat"><div class="an-stat-val" id="an-total">0</div><div class="an-stat-label">Total Trades</div></div>
+        <div class="an-stat"><div class="an-stat-val pos" id="an-pf">—</div><div class="an-stat-label">Profit Factor</div></div>
+        <div class="an-stat"><div class="an-stat-val" id="an-streak">—</div><div class="an-stat-label">Current Streak</div></div>
+      </div>
+      <div class="an-grid">
+        <div class="an-card"><div class="an-card-label">P&L by Session ($)</div><div class="chart-h"><canvas id="ch-ses"></canvas></div></div>
+        <div class="an-card"><div class="an-card-label">Win Rate by Day</div><div class="chart-h"><canvas id="ch-day"></canvas></div></div>
+        <div class="an-card"><div class="an-card-label">Monthly P&L ($)</div><div class="chart-h"><canvas id="ch-month"></canvas></div></div>
+        <div class="an-card"><div class="an-card-label">Setup Win Rate</div><div class="chart-h"><canvas id="ch-setup"></canvas></div></div>
+      </div>
+      <div class="an-card"><div class="an-card-label">Streak</div><div class="streak-dots" id="streak-dots"></div></div>
+    </div>
+
+    <!-- Calendar -->
+    <div class="an-view" id="an-calendar">
+      <div class="cal-nav">
+        <button class="btn btn-sec" onclick="calNav(-1)">←</button>
+        <div class="cal-month" id="cal-month-label"></div>
+        <button class="btn btn-sec" onclick="calNav(1)">→</button><button class="btn btn-pri" onclick="calToday()">Today</button>
+      </div>
+      <div class="cal-grid" id="cal-grid"></div>
+    </div>
+
+    <!-- Heatmap -->
+    <div class="an-view" id="an-heatmap">
+      <div class="an-card">
+        <div class="an-card-label">Avg P&L % by Session & Day</div>
+        <div class="hmap-wrap"><table class="hmap" id="hmap-table"></table></div>
+      </div>
+    </div>
+
+    <!-- R Distribution -->
+    <div class="an-view" id="an-rdist">
+      <div class="an-card">
+        <div class="an-card-label">R Multiple Distribution</div>
+        <div id="rdist-wrap" style="margin-top:8px"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PSYCHOLOGY -->
+<section id="view-psychology" class="view">
+  <div class="ph"><div><div class="ph-title">Psychology</div><div class="ph-sub">Habit detection and emotional performance</div></div></div>
+  <div class="psych-wrap">
+    <div style="font-size:10px;font-weight:600;color:var(--t3);letter-spacing:.1em;text-transform:uppercase;margin-bottom:12px">Habit Warnings</div>
+    <div id="habit-cards" style="margin-bottom:24px"></div>
+    <div class="an-card" style="margin-bottom:14px"><div class="an-card-label">Win Rate by Emotional State</div><div id="emo-bars" style="margin-top:4px"></div></div>
+    <div class="an-grid">
+      <div class="an-card"><div class="an-card-label">Rules Compliance</div><div id="rules-block"></div></div>
+      <div class="an-card"><div class="an-card-label">Emotion Distribution</div><div class="chart-h"><canvas id="ch-emo"></canvas></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- NOTES -->
+<section id="view-notes" class="view">
+  <div class="ph"><div><div class="ph-title">Notes</div><div class="ph-sub" id="notes-sub">Reviews, ideas and lessons</div></div><button class="btn btn-pri" onclick="newNote('general')">+ New Note</button></div>
+  <div class="notes-layout">
+    <div class="notes-list-col">
+      <div class="nl-top">
+        <input class="t-search" id="note-search" placeholder="Search notes..." oninput="noteQuery=this.value.toLowerCase();renderNoteList()" style="width:100%">
+        <div class="nl-chips" id="note-filters"></div>
+        <div class="nl-quick"><span>New:</span><button onclick="newNote('daily')">Daily</button><button onclick="newNote('idea')">Idea</button><button onclick="newNote('lesson')">Lesson</button><button onclick="newNote('plan')">Plan</button></div>
+      </div>
+      <div id="notes-list"></div>
+    </div>
+    <div class="notes-main">
+      <div class="note-editor" id="note-editor" style="display:none">
+        <div class="ne-top">
+          <select id="note-type" class="t-sel" onchange="saveNote()"></select>
+          <input type="date" id="note-date" class="t-sel" onchange="saveNote()">
+          <div style="flex:1"></div>
+          <button class="btn btn-sec" id="note-pin" onclick="togglePin()">Pin</button>
+          <button class="btn btn-sec" onclick="delNote()">Delete</button>
+        </div>
+        <input class="note-title-input" id="note-title" placeholder="Title..." oninput="saveNote()">
+        <textarea class="note-body-input" id="note-body" placeholder="Start writing..." oninput="saveNote()"></textarea>
+        <div class="ne-foot" id="note-foot"></div>
+      </div>
+      <div class="notes-empty" id="notes-empty" style="display:none">
+        <div style="font-size:16px;font-weight:600;margin-bottom:4px">Start a note</div>
+        <div style="font-size:12px;color:var(--t2);margin-bottom:20px">Pick a template or start blank.</div>
+        <div class="tpl-grid" id="tpl-grid"></div>
+      </div>
+    </div>
+    <div class="notes-side" id="notes-side" style="display:none"></div>
+  </div>
+</section>
+
+<!-- PROP HUB -->
+<section id="view-prop" class="view">
+  <div class="ph"><div><div class="ph-title">Prop Hub</div><div class="ph-sub">Track every challenge and funded account against its rules.</div></div><button class="btn btn-pri" onclick="openProp()">+ Add account</button></div>
+  <div class="trades-wrap"><div id="prop-list" class="prop-grid"></div></div>
+</section>
+
+</main>
+
+<aside id="market" class="market"><div id="market-dyn"></div><div class="mk-card" id="rf-mkcard"><h4 style="display:flex;align-items:center;gap:8px"><svg width="15" height="15" viewBox="0 0 16 16" fill="#ef4444"><path d="M1.5 4A1.5 1.5 0 013 2.5h3L7.5 4H13a1.5 1.5 0 011.5 1.5v7A1.5 1.5 0 0113 14H3a1.5 1.5 0 01-1.5-1.5V4z"/></svg> Red folder news<button class="rf-fbtn" onclick="toggleRfFilter()">Filter</button></h4><div id="rf-filter" style="display:none"></div><div id="rf-panel"></div></div><div class="mk-card"><h4>Headlines</h4><div id="w-mk-news" class="tvw"></div></div></aside>
+
+<div class="toast" id="toast"></div>
+
+<!-- Dashboard customize -->
+<div class="overlay" id="dash-modal">
+  <div class="modal" style="width:480px">
+    <div class="modal-h"><div class="modal-title">Customize Dashboard</div><button class="modal-close" onclick="closeDashCfg()">&#10005;</button></div>
+    <div id="dash-cfg"></div>
+    <div class="cfg-row" style="border-bottom:none;margin-top:6px"><div class="cfg-name">Hide numbers (blur)</div><div class="cfg-switch" id="cfg-hide" onclick="toggleHide()"></div></div>
+    <div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-pri btn-full" onclick="closeDashCfg()">Done</button><button class="btn btn-sec" onclick="resetDash()">Reset</button></div>
+  </div>
+</div>
+
+<!-- Prop account modal -->
+<div class="overlay" id="prop-modal">
+  <div class="modal">
+    <div class="modal-h"><div class="modal-title">Add account</div><button class="modal-close" onclick="closeProp()">&#10005;</button></div>
+    <div class="modal-field"><label>Prop firm</label><input class="li" id="pa-firm" placeholder="e.g. Lucid Trading"></div>
+    <div class="modal-field"><label>Account name</label><input class="li" id="pa-name" placeholder="e.g. 50K Evaluation"></div>
+    <div class="log-row"><div class="lf"><label>Account size ($)</label><input class="li" id="pa-size" type="number" placeholder="50000"></div><div class="lf"><label>Profit target ($)</label><input class="li" id="pa-target" type="number" placeholder="3000"></div></div>
+    <div class="log-row" style="margin-top:13px"><div class="lf"><label>Max drawdown ($)</label><input class="li" id="pa-dd" type="number" placeholder="2000"></div><div class="lf"><label>Daily loss limit ($)</label><input class="li" id="pa-daily" type="number" placeholder="optional"></div></div>
+    <div class="log-row" style="margin:13px 0"><div class="lf"><label>Drawdown type</label><select class="li" id="pa-type"><option value="trailing">Trailing (from peak)</option><option value="static">Static (from start)</option></select></div><div class="lf"><label>Counting trades from</label><input class="li" id="pa-start" type="date"></div></div>
+    <div style="font-size:11px;color:var(--t3);margin-bottom:14px">Enter the numbers from your firm's rules. Progress is calculated from the trades in your journal.</div>
+    <div style="displ

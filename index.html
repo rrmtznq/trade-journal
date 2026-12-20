@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Trade Journal</title>
+<style>html{background:#04050c}body{margin:0}</style></head>
+<body>
+<script>
+(async()=>{
+  const n=8;
+  const parts=await Promise.all(Array.from({length:n},(_,i)=>fetch('app-'+i+'.txt?v='+Date.now()).then(r=>r.text())));
+  document.open();document.write(parts.join(''));document.close();
+})();
+</script>
+<noscript>This app needs JavaScript.</noscript>
+</body></html>
